@@ -22,9 +22,9 @@ package contacts
 import (
 	"strings"
 
+	"ganigeorgiev.com/pocketbase/pocketbase"
+	"ganigeorgiev.com/pocketbase/pocketbase/core"
 	"github.com/google/uuid"
-	"github.com/pocketbase/pocketbase"
-	"github.com/pocketbase/pocketbase/core"
 
 	"tinycld.org/core/audit"
 	"tinycld.org/core/carddav"

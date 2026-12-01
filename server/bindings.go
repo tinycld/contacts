@@ -1,8 +1,8 @@
 package contacts
 
 import (
+	"ganigeorgiev.com/pocketbase/pocketbase"
 	"github.com/grafana/sobek"
-	"github.com/pocketbase/pocketbase"
 
 	"tinycld.org/core/coreserver"
 	"tinycld.org/core/fts"
