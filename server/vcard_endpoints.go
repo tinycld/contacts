@@ -8,9 +8,9 @@ import (
 	"net/http"
 	"strings"
 
+	"ganigeorgiev.com/pocketbase/pocketbase/core"
 	"github.com/emersion/go-vcard"
 	"github.com/google/uuid"
-	"github.com/pocketbase/pocketbase/core"
 
 	"tinycld.org/core/carddav"
 )
