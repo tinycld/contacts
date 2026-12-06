@@ -97,7 +97,9 @@ Per-field mapping between TinyCld and CardDAV:
 | Notes | `NOTE` |
 | vcard_uid | `UID` |
 
-**Not synced**: the favorite flag, soft-delete state, and labels are TinyCld-side metadata that doesn't map to vCard. Starring a contact via the web UI won't show up in Apple Contacts.
+**Not synced**: the favorite flag and labels are TinyCld-side metadata that doesn't map to vCard. Starring a contact via the web UI won't show up in Apple Contacts.
+
+**Deleted contacts**: when you delete a contact in your CardDAV client, TinyCld moves it to **Deleted**, where you can restore it. A contact in **Deleted** does not sync: your client drops it at the next sync and cannot open or edit it. To get it back on your devices, restore it in TinyCld.
 
 If your CardDAV client supports multiple emails or phones per contact, only the first of each is written back into TinyCld — TinyCld stores one of each.
 

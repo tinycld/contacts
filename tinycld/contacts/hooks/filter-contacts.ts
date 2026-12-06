@@ -22,7 +22,7 @@ export interface FilterableContact {
 }
 
 export interface ContactFilterParams {
-    /** The full live contact list (already org-scoped). */
+    /** The caller's own contacts from the live query: live rows, or soft-deleted rows in the Deleted view. */
     contacts: FilterableContact[] | undefined
     /** Ranked results from the server FTS search, when active. */
     serverSearchResults: FilterableContact[] | undefined
@@ -59,8 +59,9 @@ export function filterContacts(params: ContactFilterParams): FilterableContact[]
     }
 
     // The Deleted view shows only soft-deleted contacts; every other view shows
-    // only live ones. The server-search path is told which scope to query, but
-    // enforce it here too so neither path can leak the wrong set.
+    // only live ones. The server-search source returns only live rows and the
+    // client list is already queried by deleted state, but enforce it here too so
+    // neither path can leak the wrong set.
     if (filter === 'deleted') {
         list = list.filter(c => c.deleted_at !== '')
     } else {

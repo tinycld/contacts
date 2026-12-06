@@ -7,8 +7,10 @@
 // capability libraries with a contacts-shaped config, and adds the small pieces
 // that are genuinely contacts-specific (the vcard_uid autogen hook and a
 // $contacts JS binding). The heavy, generic Go — the CardDAV protocol server +
-// vCard codec, and the FTS5 index sync + search — lives once in core
-// (tinycld.org/core/{carddav,fts}); this package contributes only the field map.
+// vCard codec, the FTS5 index sync + query, and the federated search endpoint —
+// lives once in core (tinycld.org/core/{carddav,fts,search}); this package
+// contributes the field maps, a search source, its OAuth scopes, an
+// address-book lookup, and the two vCard file routes.
 //
 // Extension points for package authors / customizers (no fork needed):
 //   - TS record hooks: drop a *.pb.ts into pb-hooks/ and bind onRecordCreate/
@@ -148,9 +150,11 @@ func registerShared(app *pocketbase.PocketBase) {
 	registerJSVMBinding(app)
 }
 
-// bindVCardUIDHook auto-generates a stable vcard_uid for contacts created via
-// the web UI so CardDAV clients get a consistent object path. (core/carddav
-// also backfills a UID on read for older rows; this covers the create path.)
+// bindVCardUIDHook auto-generates a stable vcard_uid for any contact created
+// without one (the CLI's add, seed data, other REST clients) so CardDAV clients
+// get a consistent object path. The app's create form sets its own bare UUID,
+// so the hook does not fire for it. (core/carddav also backfills a UID on read
+// for older rows; this covers the create path.)
 //
 // It is a named function so the vCard endpoint tests can bind the real hook
 // instead of stamping UIDs by hand — the UID is the identity file import

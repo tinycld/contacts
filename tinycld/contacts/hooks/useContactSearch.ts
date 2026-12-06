@@ -29,11 +29,12 @@ interface FederatedSearchResponse {
 const str = (value: unknown): string => (typeof value === 'string' ? value : '')
 
 /**
- * Map a federated row back to the contact shape this screen sorts and renders.
+ * Map a federated row back to the contact shape this screen renders.
  *
- * The list sorts by first_name/last_name/email/phone/company, which a display
- * row (title, subtitle, meta) cannot express — so contacts' search source puts
- * those columns in `fields`. Reading them here keeps the screen's behavior
+ * The list rows and the favorites filter need first_name/last_name/email/phone/
+ * company/favorite, which a display row (title, subtitle, meta) cannot express —
+ * so contacts' search source puts those columns in `fields`. Results keep the
+ * server's ranked order; the screen does not re-sort them. Reading them here keeps the screen's behavior
  * identical while the request goes through one endpoint.
  */
 const extractResults = (response: unknown): ContactSearchResult[] =>

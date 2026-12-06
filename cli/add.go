@@ -33,7 +33,8 @@ func newAddCmd(c *client.Client) *cobra.Command {
 			body := flags.body(cmd)
 
 			// owner is set explicitly, mirroring the app's create form: the
-			// collection's createRule is `owner = @request.auth.id`, so an
+			// collection's createRule is
+			// `@request.auth.disabled != true && owner = @request.auth.id`, so an
 			// omitted owner is rejected outright rather than defaulted.
 			userID, err := c.UserID(cmd.Context())
 			if err != nil {

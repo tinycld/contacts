@@ -7,8 +7,8 @@ interface ContactsUIState {
     /**
      * Keyboard-driven focus index into the current contact listing. Only
      * meaningful when `hasFocus` is true; otherwise no row should appear
-     * focused. Persisted so opening a contact and returning lands back on the
-     * row the user was on (still gated by hasFocus, which is transient).
+     * focused. Kept in memory only (not persisted), so opening a contact and
+     * returning in the same session lands back on the row the user was on.
      */
     focusedIndex: number
     /**

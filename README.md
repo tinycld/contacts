@@ -15,11 +15,14 @@ User-facing features:
 - **Favorites** — toggle a star; the **Favorites** sidebar view filters to starred contacts.
 - **Soft delete with restore and permanent delete** — `deleted_at` is the source of truth; soft-deleted contacts move to a **Deleted** sidebar view; permanent delete removes the row, the FTS entry, and the vcard_uid.
 - **Labels** — colored tags that live in `core`'s `labels` / `label_assignments` collections and work across packages. Contacts contributes nothing to the label system itself; it consumes core's `useLabels`, `useLabelMutations`, and `LabelManagerDialog`. A `label_assignments` row has `(record_id, collection, label, user)`, so a label's meaning is consistent across mail, contacts, etc.
-- **Directory** — a separate sidebar view (`/a/contacts/directory`) listing the deployment's **users** (read from the local `users` collection — not PB `expand`, so a freshly-added user resolves from the optimistic store immediately), with role badges (owner / admin / member). Guests and disabled accounts are excluded — a share-link guest holds no org standing and a disabled account can't sign in. This is read-only and orthogonal to the contact list — there's no "save member to contacts" action.
+- **Directory** — a separate sidebar view (`/a/contacts/directory`) listing the deployment's **users** (read from the local `users` collection — not PB `expand`, so a freshly-added user resolves from the optimistic store immediately), with role badges (owner / admin / member). Guests and disabled accounts are excluded — a share-link guest holds no org standing and a disabled account can't sign in. Users with no email are skipped too. With more than 5 members the view shows its own search box, which matches name or email on the client. This is read-only and orthogonal to the contact list — there's no "save member to contacts" action.
 - **Search** — SQLite FTS5 across `first_name`, `last_name`, `email`, `company`, `phone`, and `notes` (HTML-stripped). Porter stemmer for English, prefix matches (typing `joh` matches `john`, `johnson`) via `"term"*` syntax. **Not indexed**: `job_title`, `favorite`, labels, `deleted_at`. Contacts has no search route of its own: it registers a source with core's federated `GET /api/search`, so the same index serves the contacts screen's search box (scoped with `pkg=contacts`), the cross-app search palette (`/` anywhere in the app, or a `contacts:` scope chip), and `tinycld contacts search`. The source never returns soft-deleted rows, so search matches the sidebar's main-list view; the Deleted view filters client-side.
-- **Stable vCard identity** — every contact has a `vcard_uid` (UUID v4 with `urn:uuid:` prefix), auto-generated on create via an `OnRecordCreate` hook if the client didn't set one. A partial unique index (`WHERE vcard_uid != ''`) guarantees uniqueness without breaking the empty-string fallback. This is how [Google Takeout import](https://tinycld.org/docs), vCard file import, and CardDAV re-syncs dedupe instead of creating duplicates.
+- **Stable vCard identity** — every contact has a `vcard_uid`. The app's create form sets a bare UUID v4 (`crypto.randomUUID()`, no prefix); any other create that arrives without one gets `urn:uuid:` + a UUID v4 (see [vcard_uid generation and dedup](#vcard_uid-generation-and-dedup)). A partial unique index (`WHERE vcard_uid != ''`) guarantees uniqueness without breaking the empty-string fallback. This is how [Google Takeout import](https://tinycld.org/docs), vCard file import, and CardDAV re-syncs dedupe instead of creating duplicates.
 - **vCard file export / import** — `GET /api/contacts/export` streams the caller's live contacts as one `.vcf`; `POST /api/contacts/import` upserts a `.vcf` on `UID`. Both are OAuth-bearer API routes (`server/vcard_endpoints.go`) that reuse the CardDAV field map, and they exist for the CLI's `export` / `import` commands — there is no in-app UI for them.
 - **CardDAV** — full read-write CardDAV server at `/contacts/`, served via `github.com/emersion/go-webdav/carddav` over HTTP Basic auth. It is mounted from Go (`carddav.Register` in `server/register.go`), not declared in `manifest.ts`. A single address book is exposed per user, at `/contacts/u/ab/default/`. There's a `/.well-known/carddav` redirect for auto-discovery.
+- **Sorting** — on desktop the Name / Email / Phone column headers sort the list; at phone width a **Sort by** menu offers first name, last name, email, phone, and company. The choice is saved (`stores/contacts-ui-store.ts`). Sorting applies to the local list, not to server search results, which keep their ranked order.
+- **Pull to refresh** — at phone width, pulling the list down reloads all data (core's `refreshAllData`).
+- **Sidebar actions** — besides the views and labels: **+ Create contact**, a gear that opens core's `LabelManagerDialog`, **Connect a device** (opens the `contacts:carddav` help topic), and **Help** (this package's help).
 - **Keyboard shortcuts** — `t o` jumps to Contacts; `j` / `k` navigate the list; `Enter` opens the focused contact; `c` creates a new one.
 - **Realtime updates** — edits made anywhere (web UI, mobile UI, CardDAV client) appear in other open sessions within seconds via PocketBase's built-in collection-realtime subscriptions, consumed through `useLiveQuery` from `@tanstack/react-db` (core's `useMyLiveQuery` wraps it) over `pbtsdb` collections, which hold one realtime subscription per query.
 - **Audit logging** — every contact mutation goes through `core/audit`, labeled with the contact's first + last name.
@@ -66,7 +69,7 @@ The short version: contacts is a single `contacts` PocketBase collection plus a 
 │                                                                      │
 │   Hooks (register.go + core/fts)                                     │
 │     OnRecordCreate(contacts):              auto-generate vcard_uid   │
-│     OnRecordAfterCreate / Update / Delete:  sync fts_contacts row    │
+│     OnRecordAfter{Create,Update,Delete}Success: sync fts_contacts    │
 │                                                                      │
 │   Search (search_source.go → core/search)                            │
 │     GET    /api/search?pkg=contacts   (core's federated endpoint;    │
@@ -91,13 +94,17 @@ The short version: contacts is a single `contacts` PocketBase collection plus a 
 - **update / delete** — only on your own contacts.
 - **suspended accounts** — the `disabled != true` clause denies every operation to a disabled user. Core's guard only blocks token *issuance*, so without it a token minted before the suspension would keep working until it expired.
 
-This is a hard isolation: there is no admin / owner / superuser path through the regular API that returns someone else's contacts. Two paths bypass collection rules and re-apply the same checks by hand: CardDAV uses the same `owner` filter manually because its SDK calls don't go through the rule engine (and `davauth` checks the disabled flag on every request), and the vCard export/import routes are raw `e.Router` routes, so `vcard_endpoints.go` scopes every query by `owner` and gates both with `requireEnabledAuth`, which re-reads `disabled` from the live user record.
+This is a hard isolation: there is no admin / owner / superuser path through the regular API that returns someone else's contacts. Two paths bypass the REST layer: CardDAV scopes every lookup by `owner` in its own queries and asks PocketBase's rule engine to judge each write (and `davauth` checks the disabled flag on every request), and the vCard export/import routes are raw `e.Router` routes, so `vcard_endpoints.go` scopes every query by `owner` and gates both with `requireEnabledAuth`, which re-reads `disabled` from the live user record.
 
 ### CardDAV authorization (the manual filter)
 
-`github.com/emersion/go-webdav/carddav` uses the `Backend` interface, which calls core's `carddav.Backend` methods directly — it doesn't speak PocketBase's REST API, so it doesn't pass through the collection rules. Every `Backend` method resolves the caller via `davauth.Authenticate` and re-applies the Source's `ListFilter` (`owner = {:ownerId} && deleted_at = ''`, with `ownerId` bound to the authenticated user's id) manually. The two enforcement paths converge on the same predicate (`owner == auth.id`) by construction.
+`github.com/emersion/go-webdav/carddav` uses the `Backend` interface, which calls core's `carddav.Backend` methods directly — it doesn't speak PocketBase's REST API, so it doesn't pass through the collection rules. Every `Backend` method except `CreateAddressBook` / `DeleteAddressBook` (which return an error without authenticating) resolves the caller via `davauth.Authenticate`; the object methods then scope by owner in their own query (`ownerId` is bound to the authenticated user's id):
 
-The route handler in core's `carddav/register.go` does the HTTP-Basic challenge (sending `WWW-Authenticate: Basic realm="TinyCld CardDAV"` on missing or bad creds). Credentials are `bcrypt`-verified by the shared `davauth` package against the `users` collection, and `davauth.WithRequestCache` memoizes the result for the request's lifetime, so a PROPFIND that fans out into many backend calls runs bcrypt once, not once per call. Repeated failures from one source are refused before spending bcrypt.
+- **List / query** (`ListAddressObjects`) — the Source's `ListFilter`, `owner = {:ownerId} && deleted_at = ''`.
+- **One object by path** — `lookupObjectByPath` filters on `vcard_uid = {:uid} && owner = {:ownerId}`. `GET` and `DELETE` go through `resolveObjectByPath`, which also answers 404 when the record carries the Source's `SoftDeleteField` (`deleted_at`). `PUT` calls `lookupObjectByPath` directly, because it must see the trashed row, and answers 404 itself when the row is trashed (`src.isTrashed`). So a contact in the Deleted view is absent by path, as it is absent from the listing, and a `PUT` does not create a new contact with the UID of a trashed one; restore it in the app first.
+- **Writes** — `PUT` and `DELETE` are refused with 403 when the user's `org_pkg_access` level for contacts is read-only (`requirePkgWrite`). A `PUT` then saves in a transaction and asks the collection's own create / update rule (`CanAccessRecord`) to admit it, so the write is judged by the same rule as the REST API. A `DELETE` sets `deleted_at` through the same authorized save, judged by the update rule. A Source with no `SoftDeleteField` hard-deletes, judged by the delete rule.
+
+The route handler in core's `carddav/register.go` does the HTTP-Basic challenge (sending `WWW-Authenticate: Basic realm="TinyCld CardDAV"` on missing or bad creds). Credentials are `bcrypt`-verified by the shared `davauth` package against the `users` collection. The sign-in name is the username or a hosted `@` address, not the account email. An app password is always accepted. The account password is refused when MFA is on or required for the account, and when an admin-set password must be changed first (`help/carddav.md` tells users with two-step verification to use an app password). `davauth.WithRequestCache` memoizes the result for the request's lifetime, so a PROPFIND that fans out into many backend calls runs bcrypt once, not once per call. Repeated failures from one source are refused with HTTP 429 before spending bcrypt.
 
 ### CardDAV paths
 
@@ -106,7 +113,7 @@ The path layout is hand-rolled rather than auto-derived from the carddav library
 - `/contacts/u/` — `CurrentUserPrincipal`. Returned to clients that ask "who am I?".
 - `/contacts/u/ab/` — `AddressBookHomeSetPath`. The collection of address books.
 - `/contacts/u/ab/default/` — the caller's single address book (`Name = "Contacts"`). Its objects are the contacts the authenticated user owns.
-- `/contacts/u/ab/default/<vcard_uid>.vcf` — individual contact path. `vcard_uid` is the `urn:uuid:` value.
+- `/contacts/u/ab/default/<vcard_uid>.vcf` — individual contact path. the file name is the contact's `vcard_uid` as stored: a bare UUID for contacts made in the app, `urn:uuid:…` for most other creates, or the `UID` a CardDAV client supplied.
 
 `CreateAddressBook` and `DeleteAddressBook` return errors — there is exactly one book per user and the set can't be mutated from a CardDAV client.
 
@@ -125,15 +132,17 @@ The translation is intentionally one-of-each-field, not full multi-value vCard:
 | `vcard_uid` | `UID` | stable across exports |
 | `updated` (autodate) | `REV` | UTC, `20060102T150405Z` format |
 
+Import (CardDAV `PUT` and `POST /api/contacts/import`, both via core's `ApplyVCardToRecord`) handles the name and the other fields differently. When `N` is present, it sets both first and last name from it, empty parts included: `N:;John;;;` clears `last_name`. When `N` is missing, `FN` is split at the first space; a one-word `FN` sets first name and leaves last name unchanged. Every other mapped field is set only when the card's value is non-empty, so a property removed in a CardDAV client, or a card without it, leaves the TinyCld value in place.
+
 `favorite`, `deleted_at`, and label assignments are TinyCld-side metadata and don't map to vCard. A contact starred in TinyCld will not be starred in Apple Contacts after a CardDAV sync — vCard has no native "favorite" concept.
 
 When a vCard *with multiple* `EMAIL` / `TEL` entries is `PUT` from a client, only the first of each lands in TinyCld (the SDK call `card.Value(vcard.FieldEmail)` returns the first value of the multi-value field). This is a known asymmetry; if the user later edits the contact in TinyCld and the CardDAV client picks up the change, the additional values get dropped on the round-trip.
 
 ### vcard_uid generation and dedup
 
-`OnRecordCreate("contacts")` runs before persistence and stamps `vcard_uid = "urn:uuid:" + uuid.NewString()` if the client didn't supply one. This guarantees:
+The app's create form (`screens/new.tsx`) sets `vcard_uid` itself, to a bare `crypto.randomUUID()`. For any other create that arrives without one (the CLI's `add`, seed data, other REST clients), `OnRecordCreate("contacts")` runs before persistence and stamps `vcard_uid = "urn:uuid:" + uuid.NewString()`. CardDAV `PUT` and vCard file import stamp the same `urn:uuid:` form in their own code when a card has no `UID`. This guarantees:
 
-- Every web-UI-created contact has a UID without the form needing to know about it.
+- Every contact has a UID, whatever path created it.
 - CardDAV `PUT`s that supply their own `UID` (the normal case) are honored verbatim.
 - vCard file imports (`POST /api/contacts/import`) upsert on `UID` within the caller's own book, so re-importing your own export updates rather than duplicates. A card carrying a UID that belongs to *another* user's contact gets a fresh UID and creates a new row — the unique index is global, so honoring it would let whoever imported a card first block everyone else.
 - Google Takeout imports that carry their own UIDs round-trip cleanly: re-importing the same export finds the existing row with a `vcard_uid = {:uid}` filter and skips it instead of creating a duplicate.
@@ -145,8 +154,8 @@ A backfill loop in the `_add_vcard_uid` migration assigns UIDs to pre-existing r
 `deleted_at` is an optional `Date` field. The migration that added it (`1712000004`) also indexed it. Three states matter:
 
 - **Empty string** — live contact. The default for new rows.
-- **A timestamp** — soft-deleted. Hidden from the main list, Favorites, and label views. Shown in the **Deleted** sidebar entry. Soft deletes still write to FTS (the row is updated, not deleted); the search source filters them out (`IncludeDeleted: false`), and the Deleted view's own search box filters client-side (`hooks/filter-contacts.ts`). CardDAV deletes a contact when the row hits `deleted_at`.
-- **Hard delete (row gone)** — only from the "Delete permanently" action in the Deleted view, or from `tinycld contacts rm --permanent`. Removes the row, the FTS entry (via the OnRecordAfterDelete hook), and the `vcard_uid`. There's no recovery path from this state.
+- **A timestamp** — soft-deleted. Hidden from the main list, Favorites, and label views. Shown in the **Deleted** sidebar entry. Soft deletes still write to FTS (the row is updated, not deleted); the search source filters them out (`IncludeDeleted: false`), and the Deleted view's own search box filters client-side (`hooks/filter-contacts.ts`). A CardDAV `DELETE` is a soft delete too: it sets `deleted_at` (the Source's `SoftDeleteField`), so the contact moves to the Deleted view and CardDAV listings stop showing it.
+- **Hard delete (row gone)** — only from the Deleted view or from `tinycld contacts rm --permanent`. On desktop the row's hover action is "Delete permanently", which asks for confirmation first. At phone width a row swipes to show actions: **Restore** / **Delete** in the Deleted view (this **Delete** is permanent and runs at once, without a confirmation), and **Delete** (soft) / **Edit** / **Star** on live rows. Removes the row, the FTS entry (via core/fts's `OnRecordAfterDeleteSuccess` hook), and the `vcard_uid`. There's no recovery path from this state.
 
 Audit-log entries are retained even after permanent delete.
 
@@ -157,7 +166,7 @@ Audit-log entries are retained even after permanent delete.
 - **After create / update** — `syncRecord` does a `DELETE WHERE record_id = ?` (idempotent upsert) followed by an `INSERT`. The `notes` column is indexed with `Strip: true`, so core's `html.PlainText` reduces its HTML to plain text (entities decoded, `script` / `style` dropped) before indexing.
 - **After delete** — `syncRecord` drops the row.
 
-There is deliberately **no** `GET /api/contacts/search`: `register.go` calls `fts.RegisterSync` (index-sync hooks only) rather than `fts.Register`, which would also mount a per-package route. Querying goes through core's federated `GET /api/search`. `search_source.go` registers a `search.Source` (slug `contacts`, scope `contacts:read`) whose `Search` callback runs `fts.Search` against the same `ftsConfig`: core's sanitizer strips FTS5 special characters, splits on whitespace, wraps each term in double quotes and adds a `*` suffix for prefix matching, then queries `fts_contacts MATCH '"term1"* "term2"* ...'` joined back to `contacts`, scoped to rows whose `owner` is the caller's user id and excluding soft-deleted rows. The source maps each hit to a palette row (`title` = name or email, `subtitle` = email, `meta` = company) and also carries the raw columns in `fields`, because the contacts screen sorts server results by `first_name` / `last_name` / `email` / `phone` / `company`. It deliberately does **not** emit a `snippet()`/highlight column — that would wrap raw user-entered contact data in `<mark>` tags and hand an XSS vector to any client that rendered it.
+There is deliberately **no** `GET /api/contacts/search`: `register.go` calls `fts.RegisterSync` (index-sync hooks only) rather than `fts.Register`, which would also mount a per-package route. Querying goes through core's federated `GET /api/search`. `search_source.go` registers a `search.Source` (slug `contacts`, scope `contacts:read`) whose `Search` callback runs `fts.Search` against the same `ftsConfig`: core's sanitizer strips FTS5 special characters, splits on whitespace, wraps each term in double quotes and adds a `*` suffix for prefix matching, then queries `fts_contacts MATCH '"term1"* "term2"* ...'` joined back to `contacts`, scoped to rows whose `owner` is the caller's user id and excluding soft-deleted rows. The source maps each hit to a palette row (`title` = name or email, `subtitle` = email, `meta` = company) and also carries the raw columns (`first_name` / `last_name` / `email` / `phone` / `company` / `favorite`) in `fields`, because the contacts screen renders server results with the same row as its local list and applies its favorites filter to them. The screen keeps the server's ranked order and does not re-sort these results. It deliberately does **not** emit a `snippet()`/highlight column — that would wrap raw user-entered contact data in `<mark>` tags and hand an XSS vector to any client that rendered it.
 
 Three readers share this one implementation: the contacts screen's search box (`hooks/useContactSearch.ts` calls `/api/search` with `{ q, pkg: 'contacts' }` for queries of 2+ characters), the cross-app search palette, and `tinycld contacts search`. Paging (`limit` / `offset`) and result caps are core's `/api/search` contract, not something this package sets. `bindings.go` additionally exposes the same `fts.Search` to server-side TS hooks as `$contacts.search(userId, { q, limit, offset, includeDeleted })`.
 
@@ -172,7 +181,7 @@ Contacts uses both:
 
 - The sidebar queries `label_assignments` filtered by `collection='contacts'` to compute per-label contact counts.
 - The sidebar renders core's `LabelManagerDialog` (creating / renaming / deleting labels); the contact detail screen uses `useLabelMutations()` to assign and unassign them.
-- The list view filters by `?label=<labelId>` via `useContactList`.
+- A sidebar label entry opens the list with a `label=<labelId>` route param. `screens/index.tsx` reads it with `useLocalSearchParams` and passes it to `useContactList` as `activeLabelId`. The hook keeps only contacts that have a `label_assignments` row (`collection='contacts'`, the current user) for that label. The filter is client-side (`hooks/filter-contacts.ts`).
 
 Labels are shared with any other package that uses core's label system (mail, for example). Deleting a label removes every assignment row referencing it, across all packages — there is no cascade scoped to a single collection.
 
@@ -200,6 +209,8 @@ Contacts has no custom WebSocket layer. PocketBase ships with a built-in realtim
 | Permanent delete                     | ✅  | ✅   |
 | Directory                            | ✅  | ✅   |
 | FTS search                           | ✅  | ✅   |
+| Sort list                            | ✅ column headers | ✅ (Sort by menu at phone width) |
+| Pull to refresh                      | —   | ✅ (phone width) |
 | `j` / `k` / Enter / `c` shortcuts    | ✅  | external keyboard only |
 | CardDAV mount                        | OS-native (Apple Contacts, DAVx5, Thunderbird, Evolution) | — |
 | Realtime updates                     | ✅  | ✅   |
@@ -223,11 +234,16 @@ server/
     vcard_endpoints.go       GET /api/contacts/export, POST /api/contacts/import
                              (raw routes: owner scoping + requireEnabledAuth by hand)
     bindings.go              $contacts.* JS binding for server-side TS hooks
+    *_test.go                tests: addressbook_lookup, disabled_rls,
+                             oauth_scopes, search_source, vcard_endpoints
+    go.mod, go.sum           the tinycld.org/packages/contacts module
+    go.work, go.work.sum     local workspace file (gitignored) that points the
+                             module at the workspace's core and PocketBase
 ```
 
 The heavy, generic Go lives once in core: the CardDAV protocol server + vCard codec at `tinycld/core/server/carddav/`, the FTS5 index sync + query at `tinycld/core/server/fts/`, and the federated search endpoint at `tinycld/core/server/search/`. This package contributes the field maps, the search source, the address-book lookup, and the two vCard file routes.
 
-Go module: `tinycld.org/packages/contacts`. Imports `tinycld.org/core/{addressbook,audit,carddav,coreserver,fts,oauth,search}` via the standard go.mod replace directive the app shell installs.
+Go module: `tinycld.org/packages/contacts`. Imports `tinycld.org/core/{addressbook,audit,carddav,coreserver,fts,oauth,search}`. `server/go.mod` has no `replace` lines. A standalone `go build` / `go test` in `server/` resolves core through the generated, gitignored `server/go.work`; the assembled build lists this module in the app shell's generated `tinycld/server/go.work` and takes core from the `replace` lines in `tinycld/server/go.mod`.
 
 ## Client package layout
 
@@ -236,7 +252,9 @@ manifest.ts                     package manifest, at the repo root (slug, nav, r
                                 search, automation, cli, hooks, collections,
                                 migrations, seed, tests, help, server)
 tinycld/contacts/
-    sidebar.tsx                 Contacts / Favorites / Directory / Deleted + Labels
+    sidebar.tsx                 + Create contact, Contacts / Favorites / Directory /
+                                Deleted, Labels (gear → LabelManagerDialog),
+                                Connect a device, Help
     search-adapter.ts           palette onSelect → router (row shaping is server-side)
     automation.ts               trigger + action catalog for rules
     collections.ts              contacts pbtsdb registration (label_assignments is core-owned)
@@ -348,6 +366,7 @@ package only, exactly what you'd run locally. A separate `e2e` job runs
 - `pb-hooks/` — server-side TS hooks (`*.pb.ts`, the manifest's `hooks` directory) that run on the jsvm alongside the Go; `contacts.pb.ts` documents the seam and the `$contacts.*` binding
 - `server/` — Go server module, registered by the generator
 - `cli/` — Go source for this package's `tinycld` command group
+- `scripts/test-server-api.ts` — a manual smoke test that signs in as a user and exercises the CardDAV endpoints against a running server (usage in its header comment)
 - `help/` — in-app help topics (markdown + frontmatter)
 - `tests/` — vitest unit tests + Playwright e2e specs (run via `tinycld-pkg` from this dir)
 - `vitest.config.ts` / `playwright.config.ts` — thin per-package configs inheriting the app shell's canonical config

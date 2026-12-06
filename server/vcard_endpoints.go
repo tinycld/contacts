@@ -253,8 +253,8 @@ func findByUID(app core.App, ownerID, uid string) (*core.Record, error) {
 	return records[0], nil
 }
 
-// readImportBody pulls the .vcf out of either a multipart upload (the CLI and
-// the browser both post a file) or a raw request body.
+// readImportBody pulls the .vcf out of either a multipart upload (what the CLI's
+// `import` posts) or a raw request body.
 func readImportBody(re *core.RequestEvent) ([]byte, error) {
 	limited := http.MaxBytesReader(re.Response, re.Request.Body, maxImportBytes)
 

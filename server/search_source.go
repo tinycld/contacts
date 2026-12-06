@@ -16,10 +16,11 @@ import (
 // Server-side means the palette, the contacts screen's own search box, and the
 // CLI all render from one implementation.
 //
-// Fields carries the columns the contacts list sorts by (first_name, last_name,
-// email, phone, company) plus favorite. That is not incidental: the screen sorts
-// server results by those fields, so a normalized row alone — title, subtitle,
-// meta — could not drive it.
+// Fields carries the raw contact columns (first_name, last_name, email, phone,
+// company) plus favorite. That is not incidental: the contacts screen renders
+// server results with the same row as its local list and applies its favorites
+// filter to them, so a normalized row alone — title, subtitle, meta — could not
+// drive it. The screen keeps this source's ranked order; it does not re-sort.
 func searchSource() search.Source {
 	return search.Source{
 		Slug:  "contacts",

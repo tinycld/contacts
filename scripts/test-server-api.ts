@@ -3,12 +3,14 @@
  * Contacts server API smoke test
  *
  * Authenticates against PocketBase as a regular user and exercises the
- * CardDAV endpoints contributed by the contacts package. Run from core's
- * working directory (so `core/server/tinycld` is already built + the
- * contacts package is linked).
+ * CardDAV endpoints contributed by the contacts package. Needs a running
+ * server with the contacts package installed (e.g. `pnpm run dev` in the
+ * app shell, whose Go server lives at `tinycld/server/`). `--url`,
+ * `--username` and `--password` fall back to SMOKE_TEST_ADDRESS,
+ * SMOKE_TEST_USER and SMOKE_TEST_PW.
  *
- * Usage:
- *   pnpm exec tsx ../contacts/scripts/test-server-api.ts \
+ * Usage (from the workspace root):
+ *   pnpm exec tsx contacts/scripts/test-server-api.ts \
  *     --url http://127.0.0.1:7091 \
  *     --username tester \
  *     --password TestUser1234!
