@@ -15,20 +15,23 @@ Stars are per-contact, not per-list — every place the contact appears (main li
 
 ## Deleting a contact (soft delete)
 
-From the row action menu, choose **Delete**. The contact is **soft-deleted**:
+Point to the contact's row and choose **Delete**. TinyCld asks you to confirm: **Delete "name"? It moves to Deleted, where you can restore it.** Choose **Delete** to continue. In the phone app you can also swipe the row and tap **Delete**; this does not ask first, because you can restore the contact.
+
+After you delete it, the contact is **soft-deleted**:
 
 - It disappears from the main list, Favorites, and any label views.
 - It moves to **Deleted** in the sidebar, with a count badge.
 - It still exists in the database; the `deleted_at` timestamp is what hides it.
 - CardDAV clients see it as deleted and will eventually drop it.
+- It stays in **Deleted** until you restore it or delete it permanently. It is never removed automatically.
 
 ## Restoring a deleted contact
 
-Open **Deleted** in the sidebar, find the contact, and choose **Restore** from its action menu. It returns to your main list with all its fields, labels, and favorite status intact.
+Open **Deleted** in the sidebar, find the contact, and choose **Restore** from its row actions (on a phone, tap the row's **⋯** button). It returns to your main list with all its fields, labels, and favorite status intact.
 
 ## Permanent deletion
 
-To delete forever, open **Deleted**, find the contact, and choose **Delete permanently**. After this:
+To delete forever, open **Deleted**, find the contact, and choose **Delete permanently**. On a phone, tap the row's **⋯** button and choose **Delete permanently**; in the phone app you can also swipe the row and tap **Delete**. TinyCld asks you to confirm first. After you confirm:
 
 - The row is removed from the database, including its `vcard_uid`. CardDAV clients see the contact as gone.
 - The search index entry is removed.

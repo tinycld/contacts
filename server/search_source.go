@@ -17,10 +17,10 @@ import (
 // CLI all render from one implementation.
 //
 // Fields carries the raw contact columns (first_name, last_name, email, phone,
-// company) plus favorite. That is not incidental: the contacts screen renders
-// server results with the same row as its local list and applies its favorites
-// filter to them, so a normalized row alone — title, subtitle, meta — could not
-// drive it. The screen keeps this source's ranked order; it does not re-sort.
+// company) plus favorite. `tinycld contacts search` renders its table from
+// them (a name split across first/last cannot be recovered from Title), and
+// --json passes them on to scripts. The contacts screen reads only each row's
+// ID: it shows its own live row for that id, in this source's ranked order.
 func searchSource() search.Source {
 	return search.Source{
 		Slug:  "contacts",

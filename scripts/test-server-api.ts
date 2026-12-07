@@ -107,8 +107,9 @@ async function testCardDAV(config: Config, _auth: AuthResult) {
     const basicAuth = Buffer.from(`${config.username}:${config.password}`).toString('base64')
     const headers = { Authorization: `Basic ${basicAuth}` }
     // The single-org deployment serves one address book per user at a fixed
-    // segment — see core/server/carddav/scope.go.
-    const addressBookPath = '/contacts/u/ab/default/'
+    // segment — see core/server/carddav/scope.go. The tree mounts at the
+    // Source's Prefix (server/register.go); /contacts is an older alias.
+    const addressBookPath = '/dav/contacts/u/ab/default/'
 
     try {
         const res = await fetch(`${config.url}/.well-known/carddav`, {

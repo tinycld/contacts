@@ -144,6 +144,35 @@ describe('filterContacts — server search path', () => {
         expect(ids(out)).toEqual(['bob'])
     })
 
+    // The server results are a one-time answer to the query; the live list is
+    // what changes when the user acts on a row. A contact soft-deleted from a
+    // search result leaves the live list at once, so it must leave the results
+    // too, without waiting for a new search.
+    it('drops a server hit that is no longer in the live list', () => {
+        const out = filterContacts({
+            // Bob was just soft-deleted: the live query no longer holds him.
+            contacts: [alice, carol],
+            serverSearchResults: [bob, alice],
+            useServerSearch: true,
+            searchQuery: 'example',
+            contactIdsForLabel: null,
+        })
+        expect(ids(out)).toEqual(['alice'])
+    })
+
+    it('shows the live row for a server hit, so an edit shows at once', () => {
+        const starredBob = { ...bob, favorite: true }
+        const out = filterContacts({
+            contacts: [alice, starredBob, carol],
+            // The search answer predates the star.
+            serverSearchResults: [bob],
+            useServerSearch: true,
+            searchQuery: 'globex',
+            contactIdsForLabel: null,
+        })
+        expect(out).toEqual([starredBob])
+    })
+
     it('returns [] (not the live list) while server results are loading', () => {
         const out = filterContacts({
             contacts: everyone,

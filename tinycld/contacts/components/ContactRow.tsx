@@ -4,13 +4,15 @@ import { HoverAction } from '@tinycld/core/components/HoverAction'
 import { LabelDots } from '@tinycld/core/components/LabelBadge'
 import { RowHoverActions } from '@tinycld/core/components/RowHoverActions'
 import { StarIcon } from '@tinycld/core/components/StarIcon'
-import { ConfirmTrash } from '@tinycld/core/components/SuretyGuard'
+import { SuretyGuard } from '@tinycld/core/components/SuretyGuard'
 import { SwipeableRow } from '@tinycld/core/components/SwipeableRow'
 import { useBreakpoint } from '@tinycld/core/components/workspace/useBreakpoint'
 import { useOrgHref } from '@tinycld/core/lib/org-routes'
 import { useThemeColor } from '@tinycld/core/lib/use-app-theme'
+import { Menu } from '@tinycld/core/ui/menu'
 import { useRouter } from 'expo-router'
-import { Edit3, RotateCcw, Star, Trash2 } from 'lucide-react-native'
+import { Edit3, MoreVertical, RotateCcw, Star, Trash2 } from 'lucide-react-native'
+import type { ReactNode } from 'react'
 import { Platform, Pressable, Text, View } from 'react-native'
 import { ContactAvatar } from './ContactAvatar'
 
@@ -79,45 +81,48 @@ export function ContactRow({
 
     const isTrashView = Boolean(onRestore)
 
-    const swipeActions = isTrashView
-        ? [
-              {
-                  icon: RotateCcw,
-                  label: 'Restore',
-                  onPress: () => onRestore?.(),
-                  backgroundColor: successColor,
-              },
-              {
-                  icon: Trash2,
-                  label: 'Delete',
-                  onPress: () => onPermanentDelete?.(),
-                  backgroundColor: dangerColor,
-              },
-          ]
-        : [
-              {
-                  icon: Trash2,
-                  label: 'Delete',
-                  onPress: onDelete,
-                  backgroundColor: dangerColor,
-              },
-              {
-                  icon: Edit3,
-                  label: 'Edit',
-                  onPress: () => navigateToContact?.(),
-                  backgroundColor: infoColor,
-              },
-              {
-                  icon: Star,
-                  label: contact.favorite ? 'Unstar' : 'Star',
-                  onPress: onToggleFavorite,
-                  backgroundColor: warningColor,
-              },
-          ]
+    // The phone's swipe Delete in the Deleted view opens the same confirm as
+    // the desktop hover action: a permanent delete cannot be undone.
+    const swipeActions = (openPermanentDelete: () => void) =>
+        isTrashView
+            ? [
+                  {
+                      icon: RotateCcw,
+                      label: 'Restore',
+                      onPress: () => onRestore?.(),
+                      backgroundColor: successColor,
+                  },
+                  {
+                      icon: Trash2,
+                      label: 'Delete',
+                      onPress: openPermanentDelete,
+                      backgroundColor: dangerColor,
+                  },
+              ]
+            : [
+                  {
+                      icon: Trash2,
+                      label: 'Delete',
+                      onPress: onDelete,
+                      backgroundColor: dangerColor,
+                  },
+                  {
+                      icon: Edit3,
+                      label: 'Edit',
+                      onPress: () => navigateToContact?.(),
+                      backgroundColor: infoColor,
+                  },
+                  {
+                      icon: Star,
+                      label: contact.favorite ? 'Unstar' : 'Star',
+                      onPress: onToggleFavorite,
+                      backgroundColor: warningColor,
+                  },
+              ]
 
     const effectStyle = rowFocusStyle({ isFocused, isHovered, borderColor, activeIndicator })
 
-    const row = (
+    const renderRow = (openPermanentDelete: () => void) => (
         <Pressable
             onPress={navigateToContact}
             {...hoverWebProps}
@@ -187,19 +192,14 @@ export function ContactRow({
                     </>
                 )}
                 {isCompact ? (
-                    // Mobile keeps just the static star; swipe gestures handle
-                    // the destructive actions via SwipeableRow above.
-                    onRestore ? null : (
-                        <Pressable
-                            className="p-1"
-                            onPress={e => {
-                                e.stopPropagation()
-                                onToggleFavorite()
-                            }}
-                        >
-                            <StarIcon isStarred={contact.favorite} size={18} />
-                        </Pressable>
-                    )
+                    <CompactTrailing
+                        isTrashView={isTrashView}
+                        isFavorite={contact.favorite}
+                        displayName={displayName}
+                        onToggleFavorite={onToggleFavorite}
+                        onRestore={() => onRestore?.()}
+                        onOpenPermanentDelete={openPermanentDelete}
+                    />
                 ) : (
                     <RowHoverActions
                         isHovered={isHovered}
@@ -225,23 +225,19 @@ export function ContactRow({
                                         onPress={onRestore}
                                         tooltipPosition={tooltipPosition}
                                     />
-                                    <ConfirmTrash
-                                        itemName={displayName}
-                                        onConfirmed={onPermanentDelete}
-                                    >
-                                        {onOpen => (
-                                            <HoverAction
-                                                icon={Trash2}
-                                                label="Delete permanently"
-                                                onPress={onOpen}
-                                                tooltipPosition={tooltipPosition}
-                                            />
-                                        )}
-                                    </ConfirmTrash>
+                                    <HoverAction
+                                        icon={Trash2}
+                                        label="Delete permanently"
+                                        onPress={openPermanentDelete}
+                                        tooltipPosition={tooltipPosition}
+                                    />
                                 </>
                             ) : (
                                 <>
-                                    <ConfirmTrash itemName={displayName} onConfirmed={onDelete}>
+                                    <ConfirmSoftDelete
+                                        itemName={displayName}
+                                        onConfirmed={onDelete}
+                                    >
                                         {onOpen => (
                                             <HoverAction
                                                 icon={Trash2}
@@ -250,7 +246,7 @@ export function ContactRow({
                                                 tooltipPosition={tooltipPosition}
                                             />
                                         )}
-                                    </ConfirmTrash>
+                                    </ConfirmSoftDelete>
                                     <HoverAction
                                         icon={Edit3}
                                         label="Edit"
@@ -274,9 +270,112 @@ export function ContactRow({
         </Pressable>
     )
 
-    if (isCompact) {
-        return <SwipeableRow actions={swipeActions}>{row}</SwipeableRow>
+    // One confirm serves every permanent-delete action of the row: the desktop
+    // hover action, the phone's ⋯ menu, and the native swipe action.
+    const renderFramedRow = (openPermanentDelete: () => void) => {
+        const row = renderRow(openPermanentDelete)
+        if (!isCompact) return row
+        return <SwipeableRow actions={swipeActions(openPermanentDelete)}>{row}</SwipeableRow>
     }
 
-    return row
+    return (
+        <ConfirmPermanentDelete itemName={displayName} onConfirmed={() => onPermanentDelete?.()}>
+            {renderFramedRow}
+        </ConfirmPermanentDelete>
+    )
+}
+
+interface CompactTrailingProps {
+    isTrashView: boolean
+    isFavorite: boolean
+    displayName: string
+    onToggleFavorite: () => void
+    onRestore: () => void
+    onOpenPermanentDelete: () => void
+}
+
+// At phone width a live row shows its star. A row in the Deleted view shows a
+// ⋯ menu with Restore and Delete permanently: swipe actions exist on native
+// only, and a phone browser has no hover, so without the menu a phone browser
+// could not restore or delete a contact at all.
+function CompactTrailing({
+    isTrashView,
+    isFavorite,
+    displayName,
+    onToggleFavorite,
+    onRestore,
+    onOpenPermanentDelete,
+}: CompactTrailingProps) {
+    const mutedColor = useThemeColor('muted-foreground')
+
+    if (!isTrashView) {
+        return (
+            <Pressable
+                className="p-1"
+                onPress={e => {
+                    e.stopPropagation()
+                    onToggleFavorite()
+                }}
+            >
+                <StarIcon isStarred={isFavorite} size={18} />
+            </Pressable>
+        )
+    }
+
+    return (
+        <Menu
+            trigger={
+                <Pressable className="p-1.5 rounded-full" accessibilityLabel="More actions">
+                    <MoreVertical size={18} color={mutedColor} />
+                </Pressable>
+            }
+            placement="bottom-end"
+            title={displayName}
+        >
+            <Menu.Item label="Restore" icon={RotateCcw} onSelect={onRestore} />
+            <Menu.Item
+                label="Delete permanently"
+                icon={Trash2}
+                onSelect={onOpenPermanentDelete}
+                isDestructive
+            />
+        </Menu>
+    )
+}
+
+interface ConfirmDeleteProps {
+    children: (onOpen: () => void) => ReactNode
+    itemName: string
+    onConfirmed: () => void
+}
+
+// Not core's ConfirmTrash: its text says the item is removed after 30 days,
+// and nothing purges deleted contacts. They stay in Deleted until the user
+// restores them or deletes them permanently.
+function ConfirmSoftDelete({ children, itemName, onConfirmed }: ConfirmDeleteProps) {
+    return (
+        <SuretyGuard
+            title={`Delete "${itemName}"?`}
+            message="It moves to Deleted, where you can restore it."
+            confirmLabel="Delete"
+            onConfirmed={onConfirmed}
+        >
+            {children}
+        </SuretyGuard>
+    )
+}
+
+// Not ConfirmTrash: that asks to move an item to the trash, and this row is
+// already in the Deleted view, so the confirm must say the delete is final.
+function ConfirmPermanentDelete({ children, itemName, onConfirmed }: ConfirmDeleteProps) {
+    return (
+        <SuretyGuard
+            title={`Permanently delete "${itemName}"?`}
+            message="This cannot be undone."
+            confirmLabel="Delete permanently"
+            onConfirmed={onConfirmed}
+        >
+            {children}
+        </SuretyGuard>
+    )
 }

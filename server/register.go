@@ -67,7 +67,12 @@ var ftsConfig = fts.Config{
 // cardDAVSource maps the contacts collection to a vCard address book. Single-org:
 // owner holds a users id directly, so the book is the caller's own contacts.
 var cardDAVSource = carddav.Source{
-	Slug:            "contacts",
+	Slug: "contacts",
+	// Under the reserved /dav namespace, like every DAV mount. /contacts is
+	// where the tree mounted before; it stays a full alias so a client set up
+	// against it keeps syncing (and it is the path the in-app help gave).
+	Prefix:          "/dav/contacts",
+	Aliases:         []string{"/contacts"},
 	Collection:      "contacts",
 	ListFilter:      "owner = {:ownerId} && deleted_at = ''",
 	Sort:            "-updated",
@@ -94,11 +99,11 @@ var cardDAVSource = carddav.Source{
 }
 
 // Register composes the contacts server — the package's single entry point,
-// called by the generator's package_extensions.go in BOTH the single-org app
-// and a hosting tenant. The CardDAV mount runs in both: a per-org tenant
-// build links exactly the org's features, so the artifact is the gate and no
-// tenant-specific composition exists (packages that must differ hosted detect
-// it via coreserver.GetEmbeddedContext — contacts has no such difference).
+// called by the generator's package_extensions.go. A build links exactly the
+// installed features, so the build is the gate and the CardDAV mount needs no
+// condition of its own (a package whose server must differ by deployment
+// detects it via coreserver.GetEmbeddedContext — contacts has no such
+// difference).
 func Register(app *pocketbase.PocketBase) {
 	registerShared(app)
 	// See calendar: a rejected prefix leaves CardDAV unmounted rather than

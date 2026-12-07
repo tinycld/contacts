@@ -24,8 +24,8 @@ export interface FilterableContact {
 export interface ContactFilterParams {
     /** The caller's own contacts from the live query: live rows, or soft-deleted rows in the Deleted view. */
     contacts: FilterableContact[] | undefined
-    /** Ranked results from the server FTS search, when active. */
-    serverSearchResults: FilterableContact[] | undefined
+    /** Ranked hits (contact ids) from the server FTS search, when active. */
+    serverSearchResults: { id: string }[] | undefined
     /** True when the search term is long enough to use the server path. */
     useServerSearch: boolean
     /** Raw search box value. */
@@ -34,6 +34,23 @@ export interface ContactFilterParams {
     filter?: string
     /** Contact ids assigned the active label, or null when no label scope. */
     contactIdsForLabel: Set<string> | null
+}
+
+// The server search answers once per query: it gives the matches and their
+// rank, but its rows do not change when the user acts on one. The live list
+// does. So each hit shows the live row with that id, in the server's order, and
+// a hit the live list no longer holds (soft-deleted, permanently deleted) is
+// dropped. Without this a contact deleted from a search result stayed on
+// screen until the next search.
+function liveRowsForHits(
+    hits: { id: string }[] | undefined,
+    contacts: FilterableContact[] | undefined
+): FilterableContact[] {
+    const live = new Map((contacts ?? []).map(c => [c.id, c]))
+    return (hits ?? []).flatMap(hit => {
+        const row = live.get(hit.id)
+        return row ? [row] : []
+    })
 }
 
 export function filterContacts(params: ContactFilterParams): FilterableContact[] {
@@ -52,7 +69,9 @@ export function filterContacts(params: ContactFilterParams): FilterableContact[]
     // for every query — searching the Trash would look broken rather than
     // unsupported. The client list already holds the soft-deleted rows.
     const serverPath = useServerSearch && filter !== 'deleted'
-    let list: FilterableContact[] = serverPath ? (serverSearchResults ?? []) : (contacts ?? [])
+    let list: FilterableContact[] = serverPath
+        ? liveRowsForHits(serverSearchResults, contacts)
+        : (contacts ?? [])
 
     if (filter === 'favorites') {
         list = list.filter(c => c.favorite)

@@ -15,7 +15,7 @@ import (
 // coreserver's disabled guard blocks token ISSUANCE, not use, so a live token
 // kept working. CardDAV is covered by davauth (it re-checks the flag on every
 // Basic request), but PocketBase's REST API evaluates the collection rules
-// instead of any Go — and for a hosted tenant the rule is the entire
+// instead of any Go — so on the REST path the rule is the entire
 // authorization. Before 1830000000 every contacts rule was a bare
 // `owner = @request.auth.id`.
 //

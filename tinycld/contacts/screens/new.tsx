@@ -58,7 +58,9 @@ export default function NewContactScreen() {
                 // via the star on the contact row or detail header.
                 favorite: false,
                 owner: user.id,
-                vcard_uid: crypto.randomUUID(),
+                // The urn:uuid: form RFC 6350 recommends, the same form the
+                // server stamps on every other create path.
+                vcard_uid: `urn:uuid:${crypto.randomUUID()}`,
             })
         }),
         onSuccess: navigateBack,

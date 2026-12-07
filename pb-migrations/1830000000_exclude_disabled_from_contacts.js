@@ -6,7 +6,7 @@
 // /api/collections/contacts/records for as long as their token lived.
 //
 // coreserver's disabled guard blocks token ISSUANCE, not use, and PocketBase's
-// REST API evaluates these rules instead of any Go — so for a hosted tenant the
+// REST API evaluates these rules instead of any Go — so on the REST path the
 // rule is the entire authorization. CardDAV is already covered (davauth checks
 // the flag on every Basic request, since DAV has no session to revoke); REST
 // was the hole. calendar's 1830000004 added the same clause to its collections;
