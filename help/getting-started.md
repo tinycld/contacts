@@ -22,6 +22,12 @@ The same contacts are also available through CardDAV, so you can read and write 
 - **Deleted** — soft-deleted contacts, recoverable for as long as you keep them. See [Favorites, deletion, and restore](help://contacts:favorites-and-deletion).
 - **Labels** — colored tags you can apply to contacts. Same label system used by other packages. See [Labels](help://contacts:labels).
 
+## The contact list
+
+To sort the list on a desktop, click the **Name**, **Email**, or **Phone** column header. Click the same header again to reverse the order. At phone width, tap the sort button next to the search box, then choose a field in the **Sort by** menu: first name, last name, email, phone, or company. TinyCld keeps your sort choice for your next visit. When you search your contacts, the results show in order of best match, not in your sort order.
+
+At phone width, pull the list down to load all data again.
+
 ## A contact record
 
 Each contact has: first name (required), last name, company, job title, email, phone, notes, and a favorite flag. Behind the scenes each contact also gets a stable `vcard_uid` so re-imports from Google Takeout or other CardDAV clients deduplicate cleanly instead of creating copies.

@@ -157,8 +157,8 @@ func registerShared(app *pocketbase.PocketBase) {
 
 // bindVCardUIDHook auto-generates a stable vcard_uid for any contact created
 // without one (the CLI's add, seed data, other REST clients) so CardDAV clients
-// get a consistent object path. The app's create form sets its own bare UUID,
-// so the hook does not fire for it. (core/carddav also backfills a UID on read
+// get a consistent object path. The app's create form sets its own
+// urn:uuid: UID, so the hook does not fire for it. (core/carddav also backfills a UID on read
 // for older rows; this covers the create path.)
 //
 // It is a named function so the vCard endpoint tests can bind the real hook

@@ -27,7 +27,12 @@ The back arrow at the top-left returns to wherever you came from — the main li
 
 ## Deleting from the detail screen
 
-There is no delete button on the detail screen — return to the list and use the row's action menu. See [Favorites, deletion, and restore](help://contacts:favorites-and-deletion).
+There is no delete button on the detail screen. To delete a contact, go back to the list:
+
+- On a desktop, point to the row and choose **Delete**.
+- In the phone app, swipe the row and tap **Delete**.
+
+In a browser at phone width, the list has no delete action for a contact. To delete one there, make the window wider. See [Favorites, deletion, and restore](help://contacts:favorites-and-deletion).
 
 ## See also
 

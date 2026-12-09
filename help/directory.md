@@ -7,29 +7,28 @@ order: 70
 
 ## What the Directory is
 
-The **Directory** view (sidebar → Directory) shows everyone who has an account on this server — not your personal contacts. It's the answer to "who else is here, and what's their role?"
+The **Directory** view (sidebar → Directory) shows the owners, admins, and members on this server — not your personal contacts. It's the answer to "who else is here, and what's their role?"
 
 It does not pull from your contact list. People appear here because they have an account on this server, whether or not you have them in Contacts.
 
 ## What each row shows
 
-- Avatar (initials, with a color derived from the name).
+- Avatar: the person's profile picture. If the person has no picture, their emoji or their initials on a colored circle.
 - Name (first + last).
 - Email address.
-- A colored **role badge**: Owner, Admin, Member, or Guest.
+- A colored **role badge**: Owner, Admin, or Member.
 
 Role colors:
 
 - **Owner** — primary color
 - **Admin** — info color (typically blue)
 - **Member** — success color (typically green)
-- **Guest** — warning color (typically amber)
 
-Roles are set by an owner or admin under **Settings → Members**.
+Roles are set by an owner or admin under **Settings → Members**. Guests and suspended accounts do not show in the Directory.
 
 ## Searching the Directory
 
-The search box at the top filters by name or email — substring match, no prefix needed. This box only filters the Directory; it isn't the contact search, and the cross-app search palette doesn't include the Directory.
+When the Directory has more than five people, a search box shows at the top. It filters by name or email — substring match, no prefix needed. This box only filters the Directory; it isn't the contact search, and the cross-app search palette doesn't include the Directory.
 
 ## Adding someone from the Directory to your contacts
 

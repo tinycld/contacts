@@ -17,6 +17,8 @@ Stars are per-contact, not per-list — every place the contact appears (main li
 
 Point to the contact's row and choose **Delete**. TinyCld asks you to confirm: **Delete "name"? It moves to Deleted, where you can restore it.** Choose **Delete** to continue. In the phone app you can also swipe the row and tap **Delete**; this does not ask first, because you can restore the contact.
 
+In a browser at phone width, a row has no **Delete** action and you cannot swipe it. To delete a contact there, make the window wider.
+
 After you delete it, the contact is **soft-deleted**:
 
 - It disappears from the main list, Favorites, and any label views.
