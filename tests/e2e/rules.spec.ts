@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test'
-import { login, navigateToPackage } from '@tinycld/core/e2e-helpers'
+import { login, navigateToPackage, openSettingsItem } from '@tinycld/core/e2e-helpers'
 
 // Proves contacts:add-contact closes the loop: a rule built in the real
 // builder creates a contact that the contacts screen actually shows.
@@ -9,9 +9,12 @@ import { login, navigateToPackage } from '@tinycld/core/e2e-helpers'
 // cross-package rule would pass locally and fail there. The action is the same
 // record-op either way; what mail adds is where the placeholder values come
 // from, which mail's own suite covers.
+
+// openSettingsItem scopes the click to the Settings index. In a workspace with
+// mail, the sign-in can land on mail, whose sidebar also has a "Rules" item;
+// `.first()` on the whole page clicked that one and opened Mail rules instead.
 async function navigateToRulesSettings(page: Page) {
-    await page.getByTestId('nav-settings').click()
-    await page.getByText('Rules', { exact: true }).first().click()
+    await openSettingsItem(page, 'Rules')
     await expect(page.getByText('My rules', { exact: true })).toBeVisible()
 }
 
