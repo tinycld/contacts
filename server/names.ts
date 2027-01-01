@@ -1,6 +1,7 @@
 // What the server gives to each write of a contact. Only `before` hooks: contacts go in large numbers
 import { hooks, reject, type Tx } from 'ferrobase:server'
-import { fullNameOf } from '../shared/contact-name'
+// By the name of the package: a relative import would make the file server code, and the app imports it too
+import { fullNameOf } from '@tinycld/contacts/shared/contact-name'
 
 const CONTACTS = 'contacts/contacts'
 // The parts of a name, and the full name that they give
