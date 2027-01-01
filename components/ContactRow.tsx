@@ -56,6 +56,9 @@ export const ContactRow = memo(function ContactRow({
               }
             : {}
     const focusStyle = rowFocusStyle({ isFocused, isHovered, borderColor, activeIndicator })
+    // A browser keeps the focus on a button that the next contact uses again, and Enter there writes to that contact. So
+    // the buttons mount again for each contact. Only on web: on a phone, each mount of a part of a row costs memory
+    const controlsKey = Platform.OS === 'web' ? contact.id : undefined
 
     const row = (
         <Pressable
@@ -77,6 +80,7 @@ export const ContactRow = memo(function ContactRow({
                 </View>
                 <RowText contact={contact} name={controls.name} labels={labels} isPhone={isPhone} />
                 <Trailing
+                    key={controlsKey}
                     isVisible={canWrite}
                     hasMenu={isPhone || isFinger}
                     isHovered={isHovered}

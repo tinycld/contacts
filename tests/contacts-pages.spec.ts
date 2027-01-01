@@ -28,18 +28,28 @@ async function openPaged(page: Page, options?: Parameters<typeof loginAs>[3]) {
     await expect(row(page, first)).toBeVisible()
 }
 
-/** Scrolls from code: a person cannot scroll behind a dialog, but the rows can move also without a scroll. */
-async function scrollToTop(page: Page) {
-    await rows(page)
+/** The element that scrolls the list. */
+function scrollBox(page: Page) {
+    return rows(page)
         .first()
-        .evaluate(node => {
+        .evaluateHandle(node => {
             let box = node.parentElement
             while (box && !/auto|scroll/.test(getComputedStyle(box).overflowY)) {
                 box = box.parentElement
             }
-            box?.scrollTo(0, 0)
+            if (!box) throw new Error('the list does not scroll')
+            return box
         })
-    await expect(row(page, first)).toBeInViewport()
+}
+
+/** Scrolls from code: a person cannot scroll behind a dialog, but the rows can move also without a scroll. */
+async function scrollToTop(page: Page) {
+    const box = await scrollBox(page)
+    // A write that arrives during the scroll can move the list back, so the scroll goes again
+    await expect(async () => {
+        await box.evaluate(node => node.scrollTo(0, 0))
+        await expect(row(page, first)).toBeInViewport({ timeout: 250 })
+    }).toPass()
     // The row of the last contact is gone, so its place in the list now shows another one
     await expect(row(page, last)).toHaveCount(0)
 }
@@ -47,30 +57,106 @@ async function scrollToTop(page: Page) {
 // A list that mounts a row for each contact runs a phone out of memory in a long list
 test('a long scroll draws no new row for each contact', async ({ page }) => {
     await openPaged(page)
-    const drawn = await rows(page)
-        .first()
-        .evaluate(async (node, count) => {
-            let box = node.parentElement
-            while (box && !/auto|scroll/.test(getComputedStyle(box).overflowY)) {
-                box = box.parentElement
+    const box = await scrollBox(page)
+    const drawn = await box.evaluate(async (node, count) => {
+        const nodes = new Set<Element>()
+        const contacts = new Set<string | null>()
+        const frame = () => new Promise(resolve => requestAnimationFrame(resolve))
+        // The frames at the end of the list with no change, after which no page is left to come
+        let still = 0
+        let height = 0
+        while (contacts.size < count && still < 300) {
+            const seen = contacts.size
+            for (const shown of document.querySelectorAll('[data-testid^="contact-row-"]')) {
+                nodes.add(shown)
+                contacts.add(shown.getAttribute('data-testid'))
             }
-            if (!box) throw new Error('the list does not scroll')
-            const nodes = new Set<Element>()
-            const contacts = new Set<string | null>()
-            const frame = () => new Promise(resolve => requestAnimationFrame(resolve))
-            while (contacts.size < count) {
-                for (const shown of document.querySelectorAll('[data-testid^="contact-row-"]')) {
-                    nodes.add(shown)
-                    contacts.add(shown.getAttribute('data-testid'))
-                }
-                box.scrollTop += 200
-                await frame()
-                await frame()
-            }
-            return nodes.size
-        }, PAGED.count)
-    test.info().annotations.push({ type: 'row elements', description: `${drawn}` })
-    expect(drawn).toBeLessThan(PAGED.count / 2)
+            const isAtEnd = node.scrollTop + node.clientHeight >= node.scrollHeight - 1
+            const isSame = contacts.size === seen && node.scrollHeight === height
+            still = isAtEnd && isSame ? still + 1 : 0
+            height = node.scrollHeight
+            node.scrollTop += 200
+            await frame()
+            await frame()
+        }
+        return { rows: nodes.size, contacts: contacts.size }
+    }, PAGED.count)
+    test.info().annotations.push({ type: 'row elements', description: `${drawn.rows}` })
+    expect(drawn.contacts).toBe(PAGED.count)
+    expect(drawn.rows).toBeLessThan(PAGED.count / 2)
+})
+
+/** The row of a contact that holds the keyboard focus, or null. */
+const focusedRow = (page: Page) =>
+    page.evaluate(
+        () =>
+            document.activeElement
+                ?.closest('[data-testid^="contact-row-"]')
+                ?.getAttribute('data-testid') ?? null
+    )
+
+/** Scrolls down from code, with no move of the focus, until the row of the first contact shows another one. */
+async function scrollAway(page: Page) {
+    const box = await scrollBox(page)
+    await expect(async () => {
+        await box.evaluate(node => node.scrollBy(0, 400))
+        await expect(row(page, first)).toHaveCount(0, { timeout: 250 })
+    }).toPass()
+}
+
+// The list uses a row again for another contact: a control that keeps the focus would write to that one
+test('a key press after the focused row scrolled away changes no other contact', async ({
+    page,
+    startSecondServer,
+}) => {
+    const server = await startSecondServer()
+    await openPaged(page, { startAt: server.url })
+    const control = (name: string) => row(page, first).getByLabel(name, { exact: true })
+    await row(page, first).hover()
+    await control('Star').focus()
+    await page.keyboard.press('Enter')
+    await expect(sidebarItem(page, 'Favorites', 2)).toBeVisible()
+
+    await scrollAway(page)
+    expect.soft(await focusedRow(page)).toBeNull()
+    await page.keyboard.press('Enter')
+
+    // This write comes after a stray one, so the count shows both
+    await scrollToTop(page)
+    await row(page, first).hover()
+    await control('Unstar').click()
+    await expect(control('Star')).toHaveCount(1)
+    await expect(sidebarItem(page, 'Favorites', 1)).toBeVisible()
+})
+
+test('a closed dialog gives the focus to no row of another contact', async ({ page }) => {
+    await openPaged(page)
+    await wheelToRow(page, last)
+    await row(page, last).hover()
+    await row(page, last).getByLabel('Delete', { exact: true }).click()
+    const confirm = page.getByRole('dialog', { name: `Delete "${last}"?`, exact: true })
+    await expect(confirm).toBeVisible()
+    await scrollToTop(page)
+    await confirm.getByRole('button', { name: 'Cancel', exact: true }).click()
+    await expect(confirm).toHaveCount(0)
+
+    expect.soft(await focusedRow(page)).toBeNull()
+    await page.keyboard.press('Enter')
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+})
+
+test('the star of a row far down stars that contact', async ({ page, startSecondServer }) => {
+    const server = await startSecondServer()
+    await openPaged(page, { startAt: server.url })
+    await wheelToRow(page, last)
+    await row(page, last).hover()
+    await row(page, last).getByLabel('Star', { exact: true }).click()
+    await expect(sidebarItem(page, 'Favorites', 2)).toBeVisible()
+
+    await clickSidebarItem(page, 'Favorites')
+    await expect(heading(page, 'Favorites (2)')).toBeVisible()
+    await expect(row(page, last)).toBeVisible()
+    await expect(row(page, pagedName(PAGED.favorite))).toBeVisible()
 })
 
 test('a dialog of a row deletes its own contact, also after the row is gone', async ({
