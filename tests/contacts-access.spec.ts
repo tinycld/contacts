@@ -94,7 +94,8 @@ test('a user whose access becomes full makes a contact with no reload', async ({
 
     const context = await browser.newContext()
     const person = await context.newPage()
-    await loginAs(person, account.email, account.password, { startAt: '/contacts' })
+    await loginAs(person, account.email, account.password)
+    await navigateToPackage(person, 'contacts')
     await expect(heading(person, 'Contacts (0)')).toBeVisible()
     const create = sidebar(person).getByText('+ Create contact', { exact: true })
     await expect(create).toHaveCount(0)

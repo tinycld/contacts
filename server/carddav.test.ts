@@ -169,7 +169,7 @@ async function sync(phone: Phone, token = '') {
 }
 
 describe('the addresses', () => {
-    test('the page of the package still opens beside the alias', async () => {
+    test('the alias gives the app to a browser, and the book to a device', async () => {
         for (const method of ['GET', 'HEAD']) {
             const page = await server.fetch('/contacts', {
                 method,
