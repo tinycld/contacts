@@ -3,6 +3,7 @@ import { and, eq } from '@tanstack/db'
 import { log } from '@tinycld/core/client/lib/logger'
 import { useMyLiveQuery } from '@tinycld/core/client/lib/use-my-live-query'
 import coreSchema from '@tinycld/core/schema'
+import { useMemo } from 'react'
 import { type ContactScope, cutLabel, MOST_OF_LABEL, noticeOf } from '../lib/list-pages'
 import { matchesSearch } from '../lib/match-search'
 import { reloadCrashed } from '../lib/reload-crashed'
@@ -74,22 +75,28 @@ export function useLabelContacts(
     )
     const { data, isLoading, isLoadingError, isCrashed, collection } = result
 
-    const label = cutLabel(data ?? [])
-    // The contacts of the view, before a search
-    const inView = label.rows
-        .filter(hasContact)
-        .filter(
-            contact =>
-                contact.kind === 'individual' &&
-                (view === 'deleted') === Boolean(contact.deleted_at) &&
-                (!isFavorite || contact.favorite) &&
-                (bookId === null || contact.book === bookId)
+    // The same row objects until the data or the view changes: a row of the list draws again for a new object
+    const { rows, isCut, inViewCount } = useMemo(() => {
+        const label = cutLabel(data ?? [])
+        // The contacts of the view, before a search
+        const inView = label.rows
+            .filter(hasContact)
+            .filter(
+                contact =>
+                    contact.kind === 'individual' &&
+                    (view === 'deleted') === Boolean(contact.deleted_at) &&
+                    (!isFavorite || contact.favorite) &&
+                    (bookId === null || contact.book === bookId)
+            )
+        const found = typed.trim()
+            ? inView.filter(contact => matchesSearch(contact, typed))
+            : inView
+        // The type makes sure that a row has each field of a row of the list
+        const rows: ContactSource['rows'] = found.map(
+            ({ assignment, book, kind, ...contact }) => contact
         )
-    const found = typed.trim() ? inView.filter(contact => matchesSearch(contact, typed)) : inView
-    // The type makes sure that a row has each field of a row of the list
-    const rows: ContactSource['rows'] = found.map(
-        ({ assignment, book, kind, ...contact }) => contact
-    )
+        return { rows, isCut: label.isCut, inViewCount: inView.length }
+    }, [data, view, isFavorite, bookId, typed])
 
     const retry = async () => {
         await reloadCrashed(assignments, undefined)
@@ -104,7 +111,7 @@ export function useLabelContacts(
             retry().catch(error => log.error('contacts.label', error))
         },
         count: rows.length,
-        notice: noticeOf({ labelShown: label.isCut ? inView.length : undefined }),
+        notice: noticeOf({ labelShown: isCut ? inViewCount : undefined }),
         isTooWide: false,
         hasMore: false,
         isLoadingMore: false,

@@ -7,10 +7,12 @@ import { useBreakpoint } from '@tinycld/core/client/components/workspace/use-bre
 import { Button, ButtonText } from '@tinycld/core/client/ui/button'
 import { Platform, Text, View } from 'react-native'
 import type { ContactList } from '../hooks/use-contact-list'
+import { useRowOverlays } from '../hooks/use-row-overlays'
 import { openNewContact } from '../lib/contacts-href'
 import type { SortField } from '../lib/sort'
 import { useContactsUIStore } from '../stores/contacts-ui-store'
 import { ContactRow } from './ContactRow'
+import { RowConfirm, RowMenu } from './RowOverlays'
 
 const COLUMNS: { label: string; flex: number; sortField?: SortField }[] = [
     { label: 'Name', flex: 2, sortField: 'first_name' },
@@ -84,6 +86,7 @@ function TableHead() {
 
 function Rows({ list }: { list: ContactList }) {
     const isPhone = useBreakpoint() === 'mobile'
+    const overlays = useRowOverlays(list)
     const loadNextPage = () => {
         // After a failure, only the button asks again: the footer changes the height, which ends the list again
         if (list.hasMore && !list.isLoadingMore && !list.isNextFailed) list.loadMore()
@@ -106,18 +109,23 @@ function Rows({ list }: { list: ContactList }) {
                 onEndReachedThreshold={1}
                 onViewableItemsChanged={showShown}
                 ListFooterComponent={<NextPageFailure list={list} />}
+                // No `key` on the row: the list uses a row again for another contact, and a key would mount it again
                 renderItem={({ item, index }) => (
                     <ContactRow
-                        // A recycled row would keep an open dialog for another contact
-                        key={item.id}
                         contact={item}
                         labels={list.labelsOf(item.id)}
-                        actions={list.actions}
+                        actions={overlays.actions}
                         canWrite={list.canWrite}
                         isFocused={item.id === list.focusedId}
                         isFirst={index === 0}
                     />
                 )}
+            />
+            <RowMenu {...overlays.menu} actions={overlays.actions} canWrite={list.canWrite} />
+            <RowConfirm
+                {...overlays.confirm}
+                onDelete={list.actions.softDelete}
+                onPermanentDelete={list.actions.permanentDelete}
             />
         </SwipeableRowProvider>
     )

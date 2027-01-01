@@ -3,27 +3,17 @@ import { HoverAction } from '@tinycld/core/client/components/HoverAction'
 import { LabelDots } from '@tinycld/core/client/components/LabelBadge'
 import { RowHoverActions } from '@tinycld/core/client/components/RowHoverActions'
 import { StarIcon } from '@tinycld/core/client/components/StarIcon'
-import { SuretyGuard } from '@tinycld/core/client/components/SuretyGuard'
 import { type SwipeAction, SwipeableRow } from '@tinycld/core/client/components/SwipeableRow'
 import { useBreakpoint } from '@tinycld/core/client/components/workspace/use-breakpoint'
 import type { Label } from '@tinycld/core/client/lib/labels/use-labels'
 import { useThemeColor } from '@tinycld/core/client/lib/use-app-theme'
 import { useTouchTarget } from '@tinycld/core/client/lib/use-touch-target'
-import { Menu } from '@tinycld/core/client/ui/menu'
 import { Edit3, MoreVertical, RotateCcw, Star, Trash2 } from 'lucide-react-native'
-import { type ReactNode, useState } from 'react'
-import { Platform, Pressable, Text, View } from 'react-native'
+import { memo, type ReactNode, type RefObject, useRef, useState } from 'react'
+import { Platform, Pressable, Text, View, type ViewInstance } from 'react-native'
 import type { Contact } from '../hooks/use-contacts'
-import { openContact } from '../lib/contacts-href'
-import { displayNameOf } from '../shared/contact-name'
 import { ContactAvatar } from './ContactAvatar'
-
-export interface RowActions {
-    toggleFavorite: (contact: Contact) => void
-    softDelete: (id: string) => void
-    restore: (id: string) => void
-    permanentDelete: (id: string) => void
-}
+import { controlsOf, type RowActions, type RowControls } from './row-controls'
 
 interface ContactRowProps {
     contact: Contact
@@ -35,67 +25,22 @@ interface ContactRowProps {
     isFirst: boolean
 }
 
-/** What the controls of a row do. The two deletes ask first. */
-interface RowControls {
-    name: string
-    isDeleted: boolean
-    isFavorite: boolean
-    onStar: () => void
-    onEdit: () => void
-    onRestore: () => void
-    onDelete: () => void
-    onPermanentDelete: () => void
-}
-
-export function ContactRow(props: ContactRowProps) {
-    const { contact, actions } = props
-    const name = displayNameOf(contact)
-    return (
-        // Outside the row: a press in a dialog must not open the contact
-        <SuretyGuard
-            title={`Permanently delete "${name}"?`}
-            message="This cannot be undone."
-            confirmLabel="Delete permanently"
-            onConfirmed={() => actions.permanentDelete(contact.id)}
-        >
-            {onPermanentDelete => (
-                // Not the text of `ConfirmTrash`: nothing removes a deleted contact after some time
-                <SuretyGuard
-                    title={`Delete "${name}"?`}
-                    message="It moves to Deleted, where you can restore it."
-                    confirmLabel="Delete"
-                    onConfirmed={() => actions.softDelete(contact.id)}
-                >
-                    {onDelete => (
-                        <RowBody
-                            {...props}
-                            controls={{
-                                name,
-                                isDeleted: Boolean(contact.deleted_at),
-                                isFavorite: Boolean(contact.favorite),
-                                onStar: () => actions.toggleFavorite(contact),
-                                onEdit: () => openContact(contact.id),
-                                onRestore: () => actions.restore(contact.id),
-                                onDelete,
-                                onPermanentDelete,
-                            }}
-                        />
-                    )}
-                </SuretyGuard>
-            )}
-        </SuretyGuard>
-    )
-}
-
-function RowBody({
+/**
+ * One row. The list uses it again for another contact, so it keeps no state of a contact: its menu and its dialogs are
+ * of the list.
+ */
+export const ContactRow = memo(function ContactRow({
     contact,
     labels,
+    actions,
     canWrite,
     isFocused,
     isFirst,
-    controls,
-}: ContactRowProps & { controls: RowControls }) {
-    const [isHovered, setIsHovered] = useState(false)
+}: ContactRowProps) {
+    const controls = controlsOf(contact, actions)
+    // The id, not a flag: a row that the pointer left without an event must not show its hover for the next contact
+    const [hoveredId, setHoveredId] = useState<string | null>(null)
+    const isHovered = hoveredId === contact.id
     const isPhone = useBreakpoint() === 'mobile'
     // A finger has no hover, also in a wide window, so it gets the menu
     const isFinger = useTouchTarget() !== ''
@@ -106,8 +51,8 @@ function RowBody({
     const hoverWebProps =
         Platform.OS === 'web'
             ? {
-                  onMouseEnter: () => setIsHovered(true),
-                  onMouseLeave: () => setIsHovered(false),
+                  onMouseEnter: () => setHoveredId(contact.id),
+                  onMouseLeave: () => setHoveredId(null),
               }
             : {}
     const focusStyle = rowFocusStyle({ isFocused, isHovered, borderColor, activeIndicator })
@@ -137,6 +82,7 @@ function RowBody({
                     isHovered={isHovered}
                     isFirst={isFirst}
                     controls={controls}
+                    onOpenMenu={anchor => actions.openMenu(contact.id, anchor)}
                 />
             </View>
         </Pressable>
@@ -147,7 +93,7 @@ function RowBody({
             {row}
         </SwipeableRow>
     )
-}
+})
 
 // The swipe exists on native only
 function useSwipeActions(controls: RowControls): SwipeAction[] {
@@ -231,11 +177,12 @@ interface TrailingProps {
     isHovered: boolean
     isFirst: boolean
     controls: RowControls
+    onOpenMenu: RowMenuButtonProps['onOpenMenu']
 }
 
-function Trailing({ isVisible, hasMenu, isHovered, isFirst, controls }: TrailingProps) {
+function Trailing({ isVisible, hasMenu, isHovered, isFirst, controls, onOpenMenu }: TrailingProps) {
     if (!isVisible) return null
-    if (hasMenu) return <MenuTrailing controls={controls} />
+    if (hasMenu) return <MenuTrailing controls={controls} onOpenMenu={onOpenMenu} />
     const position = isFirst ? 'below' : 'above'
     const rest: ReactNode = controls.isDeleted ? null : (
         <StarIcon isStarred={controls.isFavorite} size={18} />
@@ -302,28 +249,34 @@ function HoverActions({
 }
 
 // A phone browser has no hover and no swipe, so the menu has each action
-function MenuTrailing({ controls }: { controls: RowControls }) {
-    const mutedColor = useThemeColor('muted-foreground')
-    const touchTarget = useTouchTarget()
+function MenuTrailing({ controls, onOpenMenu }: { controls: RowControls } & RowMenuButtonProps) {
     return (
         <View className="flex-row items-center">
             <StarButton isVisible={!controls.isDeleted} controls={controls} />
-            <Menu
-                trigger={
-                    <Pressable
-                        className={`items-center justify-center rounded-full p-1.5 ${touchTarget}`}
-                        accessibilityRole="button"
-                        accessibilityLabel="More actions"
-                    >
-                        <MoreVertical size={18} color={mutedColor} />
-                    </Pressable>
-                }
-                placement="bottom-end"
-                title={controls.name}
-            >
-                <MenuItems controls={controls} />
-            </Menu>
+            <RowMenuButton onOpenMenu={onOpenMenu} />
         </View>
+    )
+}
+
+interface RowMenuButtonProps {
+    /** The menu of the list opens beside `anchor`. */
+    onOpenMenu: (anchor: RefObject<ViewInstance | null>) => void
+}
+
+function RowMenuButton({ onOpenMenu }: RowMenuButtonProps) {
+    const mutedColor = useThemeColor('muted-foreground')
+    const touchTarget = useTouchTarget()
+    const anchor = useRef<ViewInstance>(null)
+    return (
+        <Pressable
+            ref={anchor}
+            className={`items-center justify-center rounded-full p-1.5 ${touchTarget}`}
+            accessibilityRole="button"
+            accessibilityLabel="More actions"
+            onPress={() => onOpenMenu(anchor)}
+        >
+            <MoreVertical size={18} color={mutedColor} />
+        </Pressable>
     )
 }
 
@@ -342,32 +295,5 @@ function StarButton({ isVisible, controls }: { isVisible: boolean; controls: Row
         >
             <StarIcon isStarred={controls.isFavorite} size={18} />
         </Pressable>
-    )
-}
-
-function MenuItems({ controls }: { controls: RowControls }) {
-    if (controls.isDeleted) {
-        return (
-            <>
-                <Menu.Item label="Restore" icon={RotateCcw} onSelect={controls.onRestore} />
-                <Menu.Item
-                    label="Delete permanently"
-                    icon={Trash2}
-                    onSelect={controls.onPermanentDelete}
-                    isDestructive
-                />
-            </>
-        )
-    }
-    return (
-        <>
-            <Menu.Item
-                label={controls.isFavorite ? 'Unstar' : 'Star'}
-                icon={Star}
-                onSelect={controls.onStar}
-            />
-            <Menu.Item label="Edit" icon={Edit3} onSelect={controls.onEdit} />
-            <Menu.Item label="Delete" icon={Trash2} onSelect={controls.onDelete} isDestructive />
-        </>
     )
 }

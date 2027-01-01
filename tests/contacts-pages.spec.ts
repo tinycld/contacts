@@ -3,8 +3,10 @@
 import {
     clickSidebarItem,
     expect,
+    expectTouchSize,
     loginAs,
     navigateToPackage,
+    PHONE,
     TEST_COLLABORATOR_PASSWORD,
     test,
 } from '@tinycld/core/e2e-helpers'
@@ -20,11 +22,113 @@ const last = pagedName(PAGED.count)
 const all = `Contacts (${PAGED.count})`
 
 // Each seeded user of core has the same password, and this one too
-async function openPaged(page: Page) {
-    await loginAs(page, PAGED.email, TEST_COLLABORATOR_PASSWORD)
+async function openPaged(page: Page, options?: Parameters<typeof loginAs>[3]) {
+    await loginAs(page, PAGED.email, TEST_COLLABORATOR_PASSWORD, options)
     await navigateToPackage(page, 'contacts')
     await expect(row(page, first)).toBeVisible()
 }
+
+/** Scrolls from code: a person cannot scroll behind a dialog, but the rows can move also without a scroll. */
+async function scrollToTop(page: Page) {
+    await rows(page)
+        .first()
+        .evaluate(node => {
+            let box = node.parentElement
+            while (box && !/auto|scroll/.test(getComputedStyle(box).overflowY)) {
+                box = box.parentElement
+            }
+            box?.scrollTo(0, 0)
+        })
+    await expect(row(page, first)).toBeInViewport()
+    // The row of the last contact is gone, so its place in the list now shows another one
+    await expect(row(page, last)).toHaveCount(0)
+}
+
+// A list that mounts a row for each contact runs a phone out of memory in a long list
+test('a long scroll draws no new row for each contact', async ({ page }) => {
+    await openPaged(page)
+    const drawn = await rows(page)
+        .first()
+        .evaluate(async (node, count) => {
+            let box = node.parentElement
+            while (box && !/auto|scroll/.test(getComputedStyle(box).overflowY)) {
+                box = box.parentElement
+            }
+            if (!box) throw new Error('the list does not scroll')
+            const nodes = new Set<Element>()
+            const contacts = new Set<string | null>()
+            const frame = () => new Promise(resolve => requestAnimationFrame(resolve))
+            while (contacts.size < count) {
+                for (const shown of document.querySelectorAll('[data-testid^="contact-row-"]')) {
+                    nodes.add(shown)
+                    contacts.add(shown.getAttribute('data-testid'))
+                }
+                box.scrollTop += 200
+                await frame()
+                await frame()
+            }
+            return nodes.size
+        }, PAGED.count)
+    test.info().annotations.push({ type: 'row elements', description: `${drawn}` })
+    expect(drawn).toBeLessThan(PAGED.count / 2)
+})
+
+test('a dialog of a row deletes its own contact, also after the row is gone', async ({
+    page,
+    startSecondServer,
+}) => {
+    const server = await startSecondServer()
+    await openPaged(page, { startAt: server.url })
+    await wheelToRow(page, last)
+    const confirm = page.getByRole('dialog', { name: `Delete "${last}"?`, exact: true })
+    const askToDelete = async () => {
+        await row(page, last).hover()
+        await row(page, last).getByLabel('Delete', { exact: true }).click()
+        await expect(confirm).toBeVisible()
+    }
+
+    await askToDelete()
+    await confirm.getByRole('button', { name: 'Cancel', exact: true }).click()
+    await expect(confirm).toHaveCount(0)
+    await expect(row(page, last)).toHaveCount(1)
+
+    await askToDelete()
+    await scrollToTop(page)
+    await expect(confirm).toBeVisible()
+    await confirm.getByRole('button', { name: 'Delete', exact: true }).click()
+    await expect(heading(page, `Contacts (${PAGED.count - 1})`)).toBeVisible()
+
+    await clickSidebarItem(page, 'Deleted')
+    await expect(heading(page, 'Deleted (1)')).toBeVisible()
+    await expect(row(page, last)).toBeVisible()
+})
+
+test.describe('on a phone', () => {
+    test.use({ viewport: PHONE, hasTouch: true })
+
+    test('the ⋯ menu of a row stays with its contact, also after the row is gone', async ({
+        page,
+        startSecondServer,
+    }) => {
+        const server = await startSecondServer()
+        await openPaged(page, { startAt: server.url })
+        await wheelToRow(page, last)
+        await row(page, last).getByRole('button', { name: 'More actions' }).click()
+        const item = page.getByRole('menuitem', { name: 'Delete' })
+        await expect(item).toBeVisible()
+        await scrollToTop(page)
+        await item.click()
+
+        const confirm = page.getByRole('dialog', { name: `Delete "${last}"?`, exact: true })
+        const button = (name: string) => confirm.getByRole('button', { name, exact: true })
+        await expectTouchSize(button('Cancel'))
+        await expectTouchSize(button('Delete'))
+        await button('Delete').click()
+        await expect(heading(page, `Contacts (${PAGED.count - 1})`)).toBeVisible()
+        await searchBox(page).fill(last)
+        await expect(page.getByText('No contacts match your search.')).toBeVisible()
+    })
+})
 
 /** The limits of the ordered reads of contacts that the page asks the server for. */
 function listReads(page: Page) {
