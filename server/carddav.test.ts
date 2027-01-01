@@ -239,6 +239,16 @@ describe('the cards', () => {
         expect(linesOf((await dav(ada, 'GET', path)).text)).toContain('FN:Mom')
     })
 
+    test('a company that the web changes keeps an FN that is not the first and last name', async () => {
+        const { path, id } = await fromPhone(ada, uid =>
+            vcard(`UID:${uid}`, 'FN:Ada Augusta Byron', 'N:Byron;Ada;;;', 'ORG:Engines')
+        )
+        await webEdit(ada, id, { company: 'Acme' })
+        expect(await contactOf(id)).toMatchObject({ full_name: 'Ada Augusta Byron' })
+        const lines = linesOf((await dav(ada, 'GET', path)).text)
+        expect(lines).toEqual(expect.arrayContaining(['FN:Ada Augusta Byron', 'ORG:Acme']))
+    })
+
     test('a first name that the web adds replaces the name of a card', async () => {
         const { path, id } = await fromPhone(ada, uid => vcard(`UID:${uid}`, 'FN:Mom'))
         await webEdit(ada, id, { first_name: 'Mary' })

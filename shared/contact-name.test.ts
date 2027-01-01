@@ -29,6 +29,36 @@ describe('the name of a card', () => {
     })
 })
 
+const augusta = {
+    first_name: 'Ada',
+    last_name: 'Byron',
+    company: null,
+    full_name: 'Ada Augusta Byron',
+}
+
+describe('the full name of a person', () => {
+    test('stays while the first and the last name do not change', () => {
+        expect(fullNameAfter(augusta, { ...augusta, company: 'Acme' })).toBe('Ada Augusta Byron')
+        // An input trims, so white space alone is no change
+        expect(fullNameAfter(augusta, { ...augusta, first_name: ' Ada ' })).toBe(
+            'Ada Augusta Byron'
+        )
+    })
+
+    test('a changed first name makes the full name again', () => {
+        expect(fullNameAfter(augusta, { ...augusta, first_name: 'Augusta' })).toBe('Augusta Byron')
+    })
+
+    test('a changed last name makes the full name again', () => {
+        expect(fullNameAfter(augusta, { ...augusta, last_name: 'King' })).toBe('Ada King')
+    })
+
+    test('with both names removed, the company gives the name', () => {
+        const cleared = { ...augusta, first_name: null, last_name: null, company: 'Acme' }
+        expect(fullNameAfter(augusta, cleared)).toBe('Acme')
+    })
+})
+
 const person = {
     full_name: 'Ada Lovelace',
     email: 'ada@example.com',

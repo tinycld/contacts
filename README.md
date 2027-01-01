@@ -49,7 +49,7 @@ Some fields are for the server:
 - Only server code with full authority writes `default_for`.
 - `vcf` (the stored card) and `vcf_mark`: the app cannot read or write them.
 - `dav_name`: no client writes it.
-- The server gives `updated` and, except for a card from CardDAV, `full_name`. It stores `email` in lower case.
+- The server gives `updated` and, except for a card from CardDAV, `full_name`. A later write makes `full_name` again only when the first or the last name changes, or, with neither, from the company (the name of a card stays). It stores `email` in lower case.
 
 The audit log records that a book or a contact changed, with no text of the record.
 
