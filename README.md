@@ -47,7 +47,7 @@ Only the owner of a book reads and writes the book and its contacts. A rule of t
 Some fields are for the server:
 
 - Only server code with full authority writes `default_for`.
-- `vcf` (the stored card) and `vcf_mark`: no client reads or writes them.
+- `vcf` (the stored card) and `vcf_mark`: the app cannot read or write them.
 - `dav_name`: no client writes it.
 - The server gives `updated` and, except for a card from CardDAV, `full_name`. It stores `email` in lower case.
 
@@ -59,8 +59,11 @@ The `dav` package serves the books. This package gives it the two collections an
 
 The package adds these rules to a write, from CardDAV and from the app:
 
-- A UID is one time in the contacts of a book that are not deleted.
+- An address book needs a name.
+- A contact needs a UID, and the UID does not change after the create.
+- A book has one contact that is not deleted for each UID.
 - The default book cannot be deleted.
+- A book with more than 250 contacts, deleted ones too, cannot be deleted. The app says: "This address book has more than 250 contacts. Delete contacts permanently first."
 
 A DELETE of a card moves the contact to **Deleted**. A DELETE of a book removes its contacts permanently. A device gets no message text when a rule of this package refuses a write.
 
@@ -78,7 +81,7 @@ A personal rule sees only the contacts of its user. A rule of the organization s
 
 | Limit | Gap |
 |---|---|
-| The list shows the first 950 contacts of a view. Search and filters find the others | G194 |
+| The list shows the first 950 contacts of a view. Search and filters find the others (in a label view, the search finds only the contacts that the list shows) | G194 |
 | The list sorts only by first name or last name | G195 |
 | An address book with more than 250 contacts, deleted ones too, cannot be deleted | G199 |
 
@@ -110,6 +113,21 @@ pnpm exec playwright test -c packages/contacts/tests/measure/playwright.config.t
 ```
 
 The seed environment `test-many-contacts` gives the test user the 5,000 contacts.
+
+## Numbers
+
+Measured on 2027-01-01 on a MacBook Pro M4 Pro with 48 GB, with 5,000 contacts. Each number is the middle of 20 runs, with the lowest and the highest in brackets. The old stack ran under a higher machine load.
+
+| | old stack (`main`) | `v1` |
+|---|---|---|
+| First list, ms | 521 (517–532), loads all contacts | 73 (67–80), first page of 190 |
+| Search, last key to rows, ms | 317 (311–322), waits 300 ms | 221 (214–227), waits 200 ms |
+| Search, work after the wait, ms | 17 (11–22) | 21 |
+| CardDAV PUT of one card, ms | 3.9 (3.4–12.9) | 2.0 (1.6–3.8) |
+| CardDAV multiget of 100 cards, ms | 76 (62–93) | 4.7 (4.3–9.0) |
+| Seed of 5,000 contacts, s | 18.2 | 2.5 |
+
+To run the measure again, see "Speed measure".
 
 ## Waits for
 
