@@ -1,0 +1,92 @@
+import { defineSeed, type SeedContext } from '@ferrobase/client/seed'
+import {
+    CONTACTS,
+    LABEL_ASSIGNMENTS,
+    LABELS,
+    OTHER_CONTACTS,
+    type SeedContact,
+} from './shared/seed-data'
+
+const OWNER = 'user@tinycld.org'
+const OTHER = 'collaborator@tinycld.org'
+
+export default defineSeed(async ctx => {
+    // A server that nobody has set up
+    if (ctx.env === 'firstrun') return
+    const owner = await userOf(ctx, OWNER)
+    const ids = await putContacts(ctx, await putBook(ctx, OWNER, owner), CONTACTS)
+    await putLabels(ctx, owner, ids)
+    // `test-setup-alone` has only the owner
+    const other = await ctx.users.get(OTHER)
+    if (other === null) return
+    await putContacts(ctx, await putBook(ctx, OTHER, other.id), OTHER_CONTACTS)
+})
+
+async function userOf(ctx: SeedContext, email: string) {
+    const user = await ctx.users.get(email)
+    if (user === null) throw new Error(`the seed of core makes ${email}`)
+    return user.id
+}
+
+async function findDefaultBook(ctx: SeedContext, owner: string) {
+    const [book] = await ctx.db.find('contacts/books', {
+        where: { default_for: { _eq: owner } },
+        fields: ['id'],
+        limit: 1,
+    })
+    return book?.id ?? null
+}
+
+// The unique index on `default_for`: the hook made a book since the read
+const isTaken = (error: unknown) =>
+    error instanceof Error && 'code' in error && error.code === 'conflict'
+
+// The hook of a new user can run before the seed of this package, or during it. A book of the hook is not one of the seed,
+// and `put` refuses such a row. So the seed then uses that book, and changes nothing of it
+async function putBook(ctx: SeedContext, email: string, owner: string) {
+    const id = ctx.id(`book:${email}`)
+    const found = await findDefaultBook(ctx, owner)
+    // A later run puts the book of the seed again: else the seed deletes it
+    if (found !== null && found !== id) return found
+    try {
+        await ctx.put('contacts/books', { id, owner, default_for: owner, name: 'Contacts' })
+        return id
+    } catch (error) {
+        if (!isTaken(error)) throw error
+        const made = await findDefaultBook(ctx, owner)
+        if (made === null) throw error
+        return made
+    }
+}
+
+/** Gives the ids by first name. */
+async function putContacts(ctx: SeedContext, book: string, contacts: readonly SeedContact[]) {
+    const ids = new Map<string, string>()
+    for (const { deleted, ...values } of contacts) {
+        const id = ctx.id(`contact:${values.email}`)
+        const deletedAt = deleted ? ctx.clock.at(deleted.time, ctx.clock.dayAt(deleted.day)) : null
+        await ctx.put('contacts/contacts', { id, book, ...values, deleted_at: deletedAt })
+        ids.set(values.first_name, id)
+    }
+    return ids
+}
+
+async function putLabels(ctx: SeedContext, user: string, contacts: Map<string, string>) {
+    for (const { name, color } of LABELS) {
+        const id = ctx.id(`label:${name}`)
+        await ctx.put('core/labels', { id, name, color, scope: 'personal', user })
+    }
+    for (const [firstName, names] of Object.entries(LABEL_ASSIGNMENTS)) {
+        const record = contacts.get(firstName)
+        if (record === undefined) throw new Error(`the seed has no contact ${firstName}`)
+        for (const name of names) {
+            await ctx.put('core/label_assignments', {
+                id: ctx.id(`assignment:${firstName}:${name}`),
+                label: ctx.id(`label:${name}`),
+                user,
+                collection: 'contacts/contacts',
+                record_id: record,
+            })
+        }
+    }
+}

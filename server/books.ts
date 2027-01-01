@@ -49,6 +49,19 @@ hooks.after('users', 'create', async ({ record, db }) => {
     })
 })
 
+// The format characters, such as a space of no width or a soft hyphen. They show nothing, and `trim` keeps most
+const NO_WIDTH = /\p{Cf}/gu
+
+// `required` permits a text of white space, and CardDAV gives an empty text too
+function requireName(name: string) {
+    if (name.replace(NO_WIDTH, '').trim() === '') {
+        throw reject('name_required', 'An address book needs a name.', { field: 'name' })
+    }
+}
+
+hooks.before(BOOKS, 'create', ({ record }) => requireName(record.name))
+hooks.before(BOOKS, 'update', ({ record }) => requireName(record.name))
+
 hooks.before('contacts/books', 'delete', ({ record, authority }) => {
     if (authority === 'user' && record.default_for !== null) {
         throw reject('default_book', 'Your main address book cannot be deleted.')

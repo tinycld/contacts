@@ -36,7 +36,7 @@ CREATE TABLE "contacts_contacts" (
     "_doc" INTEGER PRIMARY KEY
 ) STRICT;
 CREATE UNIQUE INDEX "ix_contacts_contacts:book,dav_name" ON "contacts_contacts" ("book", "dav_name");
-CREATE UNIQUE INDEX "ix_contacts_contacts:book,uid" ON "contacts_contacts" ("book", "uid");
+CREATE INDEX "ix_contacts_contacts:book,uid" ON "contacts_contacts" ("book", "uid");
 CREATE INDEX "ix_contacts_contacts:book,email" ON "contacts_contacts" ("book", "email");
 CREATE INDEX "ix_contacts_contacts:_seq" ON "contacts_contacts" ("_seq");
 CREATE VIRTUAL TABLE "_contacts_contacts:fts" USING fts5(
