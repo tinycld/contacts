@@ -1,30 +1,23 @@
 ---
 title: The Directory
-summary: Browsing everyone who has an account on this server, with their roles
-tags: [directory, people, accounts, roles]
+summary: Browsing everyone who has an account on this server
+tags: [directory, people, accounts]
 order: 70
 ---
 
 ## What the Directory is
 
-The **Directory** view (sidebar → Directory) shows the owners, admins, and members on this server — not your personal contacts. It's the answer to "who else is here, and what's their role?"
+The **Directory** view (sidebar → Directory) shows the owners, admins, and members on this server — not your personal contacts. It's the answer to "who else is here?"
 
 It does not pull from your contact list. People appear here because they have an account on this server, whether or not you have them in Contacts.
 
-## What each row shows
+## What each card shows
 
-- Avatar: the person's profile picture. If the person has no picture, their emoji or their initials on a colored circle.
-- Name (first + last).
-- Email address.
-- A colored **role badge**: Owner, Admin, or Member.
+- The initials of the person on a colored circle.
+- Name.
+- Email address. A guest who has access to Contacts sees no email addresses.
 
-Role colors:
-
-- **Owner** — primary color
-- **Admin** — info color (typically blue)
-- **Member** — success color (typically green)
-
-Roles are set by an owner or admin under **Settings → Members**. Guests and suspended accounts do not show in the Directory.
+Guests and suspended accounts do not show in the Directory. Owners and admins see the role of each person under **Settings → Members**.
 
 ## Searching the Directory
 
@@ -36,7 +29,7 @@ The Directory is read-only — it doesn't include a "Save to Contacts" action. T
 
 ## Privacy
 
-Everyone with an account on this server can see the Directory, including each person's role. Your personal contacts are never shown here — they stay private to you.
+Everyone with an account on this server can see the Directory. Your personal contacts are never shown here — they stay private to you.
 
 ## See also
 

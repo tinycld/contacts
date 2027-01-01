@@ -13,12 +13,21 @@ import { useThemeColor } from '@tinycld/core/client/lib/use-app-theme'
 import { usePkgAccess } from '@tinycld/core/client/lib/use-pkg-access'
 import { useTouchTarget } from '@tinycld/core/client/lib/use-touch-target'
 import { useUrl } from '@tinycld/core/client/lib/use-url'
-import { Book, HelpCircle, Laptop, Settings, Star, Trash2, Users } from 'lucide-react-native'
+import {
+    Book,
+    Building2,
+    HelpCircle,
+    Laptop,
+    Settings,
+    Star,
+    Trash2,
+    Users,
+} from 'lucide-react-native'
 import { useState } from 'react'
 import { Pressable } from 'react-native'
 import { useBooks } from '../hooks/use-books'
 import { useContactCounts } from '../hooks/use-contact-counts'
-import { type ListParams, openList, openNewContact } from '../lib/contacts-href'
+import { type ListParams, openDirectory, openList, openNewContact } from '../lib/contacts-href'
 import { countOf } from '../lib/list-pages'
 
 /** The list that the address shows, or null on another page of the package. */
@@ -81,6 +90,7 @@ function ViewItems() {
                 closesDrawer
                 onPress={() => openList({ filter: 'favorites' })}
             />
+            <DirectoryItem />
             <SidebarItem
                 label="Deleted"
                 icon={Trash2}
@@ -90,6 +100,19 @@ function ViewItems() {
                 onPress={() => openList({ filter: 'deleted' })}
             />
         </>
+    )
+}
+
+function DirectoryItem() {
+    const { pathname } = useUrl()
+    return (
+        <SidebarItem
+            label="Directory"
+            icon={Building2}
+            isActive={pathname.startsWith(`${packageHref('contacts')}/directory`)}
+            closesDrawer
+            onPress={openDirectory}
+        />
     )
 }
 

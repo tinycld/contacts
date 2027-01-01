@@ -50,6 +50,40 @@ test('the sidebar opens a label from the drawer', async ({ page }) => {
     await expect(row(page, 'Frank Lee')).toHaveCount(0)
 })
 
+test('a contact is made and edited at phone size', async ({ page, startSecondServer }) => {
+    const second = await startSecondServer()
+    await openContacts(page, { startAt: second.url })
+    await openSidebar(page)
+    await sidebar(page).getByText('+ Create contact', { exact: true }).click()
+
+    const field = (name: string) => page.getByRole('textbox', { name, exact: true })
+    const button = (name: string) => page.getByRole('button', { name, exact: true })
+    await expect(field('First name')).toBeVisible()
+    for (const name of ['First name', 'Last name', 'Company', 'Email', 'Phone', 'Notes']) {
+        await expectTouchSize(field(name))
+    }
+    await expectTouchSize(button('Create'))
+    await expectTouchSize(button('Back'))
+    await field('Company').fill('Aardvark Works')
+    await button('Create').click()
+
+    await expect(heading(page, 'Contacts (20)')).toBeVisible()
+    await searchBox(page).fill('Aardvark')
+    await row(page, 'Aardvark Works').click()
+
+    await expect(heading(page, 'Aardvark Works')).toBeVisible()
+    for (const name of ['Back', 'Star', 'Save']) await expectTouchSize(button(name))
+    await expectTouchSize(page.getByRole('checkbox', { name: 'Work', exact: true }))
+    // No seeded name has this one in it
+    await field('First name').fill('Ottokar')
+    await button('Star').click()
+    await expect(button('Unstar')).toBeVisible()
+    await button('Save').click()
+    await expect(heading(page, 'Ottokar')).toBeVisible()
+    await button('Back').click()
+    await expect(row(page, 'Ottokar')).toBeVisible()
+})
+
 test('the list sorts only by a name', async ({ page }) => {
     await openContacts(page)
     await page.getByRole('button', { name: 'Sort contacts', exact: true }).click()

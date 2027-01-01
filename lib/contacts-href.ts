@@ -17,3 +17,6 @@ export function openList(params: ListParams = {}) {
 export const openContact = (id: string) => openPage(`${packageHref('contacts')}/${id}` as Href)
 
 export const openNewContact = () => openPage(`${packageHref('contacts')}/new` as Href)
+
+export const openDirectory = () =>
+    openPage(`${packageHref('contacts')}/directory` as Href, { action: 'navigate' })

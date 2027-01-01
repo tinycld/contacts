@@ -2,17 +2,17 @@ import { HelpIcon } from '@tinycld/core/client/components/help/HelpIcon'
 import { PageHeading } from '@tinycld/core/client/components/PageHeading'
 import { SuretyGuard } from '@tinycld/core/client/components/SuretyGuard'
 import { useBreakpoint } from '@tinycld/core/client/components/workspace/use-breakpoint'
-import { useWorkspaceStore } from '@tinycld/core/client/lib/stores/workspace-store'
 import { useThemeColor } from '@tinycld/core/client/lib/use-app-theme'
 import { useTouchTarget } from '@tinycld/core/client/lib/use-touch-target'
 import { Button, ButtonText } from '@tinycld/core/client/ui/button'
 import { Menu } from '@tinycld/core/client/ui/menu'
 import { PlainInput } from '@tinycld/core/client/ui/PlainInput'
-import { ArrowUpDown, PanelLeft } from 'lucide-react-native'
+import { ArrowUpDown } from 'lucide-react-native'
 import { Pressable, View } from 'react-native'
 import type { ContactList } from '../hooks/use-contact-list'
 import type { SortField } from '../lib/sort'
 import { useContactsUIStore } from '../stores/contacts-ui-store'
+import { OpenSidebarButton } from './OpenSidebarButton'
 
 // `lib/sort.ts` says why only the names sort
 const SORT_OPTIONS: readonly { field: SortField; label: string }[] = [
@@ -52,22 +52,6 @@ export function ListHeader({ list }: { list: ContactList }) {
                 <SortMenu isVisible={isPhone} />
             </View>
         </View>
-    )
-}
-
-function OpenSidebarButton({ isVisible }: { isVisible: boolean }) {
-    const setDrawerOpen = useWorkspaceStore(s => s.setDrawerOpen)
-    const color = useThemeColor('foreground')
-    if (!isVisible) return null
-    return (
-        <Button
-            variant="ghost"
-            size="icon"
-            accessibilityLabel="Open sidebar"
-            onPress={() => setDrawerOpen(true)}
-        >
-            <PanelLeft size={18} color={color} />
-        </Button>
     )
 }
 

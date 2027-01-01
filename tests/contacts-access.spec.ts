@@ -59,6 +59,18 @@ test('a read-only user gets no control that writes', async ({ page }) => {
     }
 })
 
+test('a read-only user reads a contact and cannot change it', async ({ page }) => {
+    await openAsReader(page)
+    await row(page, 'Wanda Ortiz').click()
+    const first = page.getByRole('textbox', { name: 'First name', exact: true })
+    await expect(first).toHaveValue('Wanda')
+    await expect(first).not.toBeEditable()
+    for (const name of ['Save', 'Star', 'Unstar']) {
+        await expect(page.getByRole('button', { name, exact: true })).toHaveCount(0)
+    }
+    await expect(page.getByRole('checkbox')).toHaveCount(0)
+})
+
 test.describe('on a phone', () => {
     test.use({ viewport: PHONE, hasTouch: true })
 

@@ -14,6 +14,38 @@ const SEARCH_GC_MS = 100
 
 type Contacts = FerrobaseCollection<typeof schema.contacts>
 
+/** The most suggestions of a recipient field. */
+export const MOST_SUGGESTIONS = 8
+
+/** The contacts with an email that the server finds for the text, by name. */
+export function searchSuggestions(db: Db, text: string) {
+    const found = createCollection({
+        ...ferrobaseSearch({
+            connection: db.connection,
+            package: 'contacts',
+            collection: schema.contacts,
+            text,
+            prefix: true,
+            // A suggestion shows only these, so a match in the notes would look wrong
+            fields: ['full_name', 'email'],
+            where: row =>
+                and(
+                    eq(row.kind, 'individual'),
+                    isNull(row.deleted_at),
+                    not(isNull(row.email)),
+                    not(eq(row.email, ''))
+                ),
+            orderBy: [
+                { field: 'first_name', direction: 'asc' },
+                { field: 'id', direction: 'asc' },
+            ],
+            limit: MOST_SUGGESTIONS,
+        }),
+        gcTime: SEARCH_GC_MS,
+    })
+    return found as unknown as Contacts
+}
+
 /** The contacts that the server finds for the text, in the order of the list. */
 export function searchContacts(
     db: Db,
