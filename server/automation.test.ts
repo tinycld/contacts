@@ -190,6 +190,37 @@ describe('the triggers', () => {
         expect(await runsOf(owner, rule)).toEqual([])
     })
 
+    test('a person with the level none opens no book, and a test of the conditions gives no contact', async () => {
+        const member = await newUser('member')
+        const { id } = await addOf(member, { first_name: 'Hidden', email: 'ada@example.test' })
+        const open = () => member.connection.call('contacts.openBook' as never, null as never)
+        const dryRun = () =>
+            member.connection.call(
+                'contacts.automationDryRun' as never,
+                {
+                    trigger: 'contacts:contact-added',
+                    triggerConfig: {},
+                    conditions: NO_CONDITIONS,
+                    scope: 'personal',
+                } as never
+            )
+        expect(await open()).toEqual({ id: member.book })
+        expect(await dryRun()).toMatchObject({ total: 1, matches: [{ id }] })
+        await insert(owner, 'core/org_pkg_access', {
+            id: newId(),
+            user: member.id,
+            pkg: 'contacts',
+            access: 'none',
+        })
+        await expect(open()).rejects.toMatchObject({
+            code: 'rejected',
+            reason: 'package_no_access',
+        })
+        expect(await dryRun()).toMatchObject({ total: 0, matches: [] })
+    })
+
+    // Guards the automation of core: a run for a person with `none` records no value and sends nothing. It is not a
+    // proof of the read rules of this package
     test('a rule of a person with the level none gets no value of a contact', async () => {
         const member = await newUser('member')
         const rule = await makeRule(member, 'contact-added')

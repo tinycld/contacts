@@ -108,6 +108,7 @@ test('a user whose access becomes full makes a contact with no reload', async ({
     await context.close()
 })
 
+// Guards the shell of core: an open screen becomes the no-access state. The server tests prove the read rules
 test('a user whose access becomes none sees no contact, with no reload', async ({
     page,
     browser,

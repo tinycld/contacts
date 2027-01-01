@@ -608,6 +608,20 @@ describe('package access', () => {
         await expectReads(own.member, own.book, own.contact)
     })
 
+    test('a member and a guest with a row of the level full read the own rows', async () => {
+        const own = await memberWithContact()
+        await setAccess(own.member, 'full')
+        await expectReads(own.member, own.book, own.contact)
+
+        const guest = await clients.signIn('guest')
+        const book = bookOf(guest)
+        const contact = contactIn(book)
+        await server.records.create(BOOKS, book)
+        await server.records.create(CONTACTS, contact)
+        await setAccess(guest, 'full')
+        await expectReads(guest, book, contact)
+    })
+
     test('an owner and an admin read the own rows, also with a row of the level none', async () => {
         for (const role of ['owner', 'admin'] as const) {
             const user = await clients.signIn(role)
