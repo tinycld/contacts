@@ -45,6 +45,13 @@ describe('the full name of a person', () => {
         )
     })
 
+    test('a person with no stored full name gets one from the names at the next write', () => {
+        for (const full_name of [null, '', ' ']) {
+            const unnamed = { ...augusta, full_name }
+            expect(fullNameAfter(unnamed, { ...unnamed, company: 'Acme' })).toBe('Ada Byron')
+        }
+    })
+
     test('a changed first name makes the full name again', () => {
         expect(fullNameAfter(augusta, { ...augusta, first_name: 'Augusta' })).toBe('Augusta Byron')
     })

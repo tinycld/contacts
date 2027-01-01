@@ -31,14 +31,16 @@ export function hasCardName(contact: NameParts) {
 
 /**
  * The full name after a write that has no card. A change of the first or the last name makes it again. A card can give a
- * person another full name than "first last", so each other write of a person keeps it. With no first and no last name,
- * the name of a card stays, and else the company gives it.
+ * person another full name than "first last", so each other write of a person keeps it. A person with an empty stored
+ * full name gets one from the names. With no first and no last name, the name of a card stays, and else the company
+ * gives it.
  */
 export function fullNameAfter(old: NameParts, next: NameParts) {
     const isRenamed =
         clean(old.first_name) !== clean(next.first_name) ||
         clean(old.last_name) !== clean(next.last_name)
-    const isKept = !isRenamed && (hasPersonName(next) || hasCardName(old))
+    const isKept =
+        !isRenamed && clean(old.full_name) !== '' && (hasPersonName(next) || hasCardName(old))
     return isKept ? (old.full_name ?? null) : fullNameOf(next)
 }
 
