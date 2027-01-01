@@ -18,9 +18,13 @@ import {
 // Only server code with full authority writes such a field
 const ofServer = { write: () => or() }
 
-// The stored card of a CardDAV client. The session of a DAV sign-in has the kind `server`, and a client of the app never
-// has it. So `dav` writes the field as the user, and no client changes it.
-const ofDav = { write: () => eq(session.kind, 'server') }
+// The session kind `server` is each server code that acts as a user: `db.as(user)` of any package, and the DAV sign-in.
+// It does not mean "DAV". So no automation action of this package may set a field with one of these rules.
+const ofServerSession = () => eq(session.kind, 'server')
+// No client writes the field
+const serverWrites = { write: ofServerSession }
+// No client writes or gets the field: the web app does not use it, and a stored card can be many MB
+const serverOnly = { read: ofServerSession, write: ofServerSession }
 
 const books = collection({
     fields: {
@@ -78,7 +82,7 @@ const contacts = collection({
         analyzer: 'words',
     },
     rules: { read: inMyBook, create: inMyBook, update: inMyBook, delete: inMyBook },
-    fieldRules: { vcf: ofDav, vcf_mark: ofDav },
+    fieldRules: { vcf: serverOnly, vcf_mark: serverOnly, dav_name: serverWrites },
 })
 
 export default defineSchema({ books, contacts })

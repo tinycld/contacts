@@ -57,8 +57,56 @@ async function memberWithContact() {
     return { member, book, contact }
 }
 
-/** A second normal user, and the two roles that manage the organization. */
-const others = async () => [await clients.signIn('member'), owner, admin]
+/** A second normal user, and the two roles that manage the organization. Each one has no rows at the start. */
+const others = async () => [
+    await clients.signIn('member'),
+    await clients.signIn('owner'),
+    await clients.signIn('admin'),
+]
+
+/** The rows that a search of the contacts gives to this user. */
+function found({ connection }: SignedInClient, text: string): Promise<Row[]> {
+    return new Promise((resolve, reject) => {
+        const end = connection.subscribe(
+            CONTACTS,
+            {
+                where: null,
+                search: { text },
+                orderBy: [{ field: 'id', direction: 'asc', nulls: 'last' }],
+                limit: 50,
+            },
+            {
+                onSnapshot(rows) {
+                    resolve(rows)
+                    queueMicrotask(() => end())
+                },
+                onDelta() {},
+                onInsert() {},
+                onUpdate() {},
+                onDelete() {},
+                onError: reject,
+            }
+        )
+    })
+}
+
+/** How many rows of `address` an aggregate of this user counts. */
+function counted({ connection }: SignedInClient, address: string): Promise<number> {
+    return new Promise((resolve, reject) => {
+        const end = connection.aggregate(
+            address,
+            { where: null, groupBy: [], measures: [{ fn: 'count', as: 'count' }] },
+            {
+                onSnapshot(groups) {
+                    resolve(groups.reduce((sum, group) => sum + Number(group.values.count), 0))
+                    queueMicrotask(() => end())
+                },
+                onChange() {},
+                onError: reject,
+            }
+        )
+    })
+}
 
 const storedIn = async (user: SignedInClient, address: string, id: string) =>
     (await rows(user, address)).find(row => row.id === id)
@@ -113,6 +161,99 @@ describe('contacts', () => {
         }
     })
 
+    test('the search and a count give nothing to another user', async () => {
+        const member = await clients.signIn('member')
+        const book = await insert(member, BOOKS, bookOf(member))
+        const contact = await insert(member, CONTACTS, {
+            ...contactIn(book),
+            full_name: 'Quillon Searchable',
+        })
+        expect((await found(member, 'Quillon')).map(row => row.id)).toEqual([contact.id])
+        expect(await counted(member, CONTACTS)).toBe(1)
+        expect(await counted(member, BOOKS)).toBe(1)
+        for (const other of await others()) {
+            expect(await found(other, 'Quillon')).toEqual([])
+            expect(await counted(other, CONTACTS)).toBe(0)
+            expect(await counted(other, BOOKS)).toBe(0)
+        }
+    })
+
+    test('no client gets the stored card or its mark, and can still change the contact', async () => {
+        const { member, contact } = await memberWithContact()
+        await server.records.update(CONTACTS, contact.id, {
+            full_name: 'Vesper Carded',
+            vcf: CARD,
+            vcf_mark: 'mark',
+        })
+        const expectNoCard = (row: Row | undefined) => {
+            expect(row).toMatchObject({ id: contact.id })
+            expect(row).not.toHaveProperty('vcf')
+            expect(row).not.toHaveProperty('vcf_mark')
+        }
+        expectNoCard(await storedIn(member, CONTACTS, contact.id))
+        expectNoCard((await found(member, 'Vesper'))[0])
+        const answer = await member.fetch(`/api/ferrobase/v1/records/${CONTACTS}/${contact.id}`)
+        expect(await answer.text()).not.toContain('BEGIN:VCARD')
+
+        const changed: Row[] = []
+        const live = Promise.withResolvers<void>()
+        const ready = Promise.withResolvers<void>()
+        const end = member.connection.subscribe(
+            CONTACTS,
+            { where: null },
+            {
+                onSnapshot: () => ready.resolve(),
+                onDelta() {},
+                onInsert() {},
+                onUpdate(row) {
+                    changed.push(row)
+                    live.resolve()
+                },
+                onDelete() {},
+                onError: ready.reject,
+            }
+        )
+        await ready.promise
+        await update(member, CONTACTS, contact.id, { phone: '+1 555 0142' })
+        await live.promise
+        end()
+        expectNoCard(changed[0])
+        // The update of the client did not clear the stored card
+        expect(await server.records.get(CONTACTS, contact.id)).toMatchObject({
+            vcf: CARD,
+            vcf_mark: 'mark',
+            phone: '+1 555 0142',
+        })
+        await remove(member, CONTACTS, contact.id)
+        expect(await server.records.get(CONTACTS, contact.id)).toBeNull()
+    })
+
+    test('no client writes the name of a contact on the DAV server', async () => {
+        for (const user of [await clients.signIn('member'), owner, admin]) {
+            const book = await insert(user, BOOKS, bookOf(user))
+            const contact = await insert(user, CONTACTS, { ...contactIn(book), dav_name: null })
+            for (const dav_name of ['a.vcf', '../../other/x.vcf']) {
+                await expect(
+                    insert(user, CONTACTS, { ...contactIn(book), dav_name })
+                ).rejects.toMatchObject(denied)
+                await expect(
+                    update(user, CONTACTS, contact.id, { dav_name })
+                ).rejects.toMatchObject(denied)
+            }
+            expect(await storedIn(user, CONTACTS, contact.id)).toMatchObject({ dav_name: null })
+        }
+    })
+
+    test('one DAV name is there one time in a book, and can be in two books', async () => {
+        const { member, book } = await memberWithContact()
+        const second = await insert(member, BOOKS, bookOf(member))
+        const named = (in_: { id: string }) => ({ ...contactIn(in_), dav_name: 'ada.vcf' })
+        await server.records.create(CONTACTS, named(book))
+        // `records` gives the code of the server only in the message
+        await expect(server.records.create(CONTACTS, named(book))).rejects.toThrow('"conflict"')
+        await server.records.create(CONTACTS, named(second))
+    })
+
     test('no client writes the stored card or its mark', async () => {
         for (const user of [await clients.signIn('member'), owner, admin]) {
             const book = await insert(user, BOOKS, bookOf(user))
@@ -156,6 +297,22 @@ describe('books', () => {
             )
         }
         expect(await storedIn(member, BOOKS, book.id)).toMatchObject(book)
+    })
+
+    test('no client clears or changes the user of a default book', async () => {
+        const member = await clients.signIn('member')
+        const book = await insert(member, BOOKS, bookOf(member))
+        await server.records.update(BOOKS, book.id, { default_for: member.id })
+        for (const default_for of [null, owner.id]) {
+            await expect(update(member, BOOKS, book.id, { default_for })).rejects.toMatchObject(
+                denied
+            )
+        }
+        await update(member, BOOKS, book.id, { name: 'Renamed' })
+        expect(await storedIn(member, BOOKS, book.id)).toMatchObject({
+            name: 'Renamed',
+            default_for: member.id,
+        })
     })
 
     test('no client sets the user of a default book', async () => {
@@ -210,7 +367,17 @@ describe('package access', () => {
         expect(await storedIn(own.member, BOOKS, own.book.id)).toMatchObject(own.book)
     })
 
-    test('a guest with no package access reads nothing of others and writes nothing', async () => {
+    // CONVERSION.md "Package access": the guard refuses the writes, and the rules of the schema decide the reads. So the
+    // level `none` does not hide the own rows.
+    test('a member with the level none still reads own rows and writes nothing', async () => {
+        const own = await memberWithContact()
+        await setAccess(own.member, 'none')
+        await expectNoWrite(own, noAccess)
+        expect(await storedIn(own.member, CONTACTS, own.contact.id)).toMatchObject(own.contact)
+        expect(await storedIn(own.member, BOOKS, own.book.id)).toMatchObject(own.book)
+    })
+
+    test('the guard refuses each write of a guest, and the guest reads no row of others', async () => {
         const { book, contact } = await memberWithContact()
         const guest = await clients.signIn('guest')
         expect(await rows(guest, BOOKS)).toEqual([])
@@ -243,45 +410,73 @@ describe('a disabled user', () => {
 })
 
 describe('the audit log', () => {
-    test('the audit log has the change and not the email, the phone, the notes or the card', async () => {
-        const member = await clients.signIn('member')
-        const book = await insert(member, BOOKS, bookOf(member))
-        const secrets = ['ada@secret.test', '+1 555 0199', 'a private note', 'other@secret.test']
-        const [email, phone, notes, newEmail] = secrets
-        const contact = await insert(member, CONTACTS, {
-            ...contactIn(book),
-            full_name: 'Ada Lovelace',
-            email,
-            phone,
-            notes,
-        })
-        await update(member, CONTACTS, contact.id, {
-            email: newEmail,
-            phone: '+1 555 0111',
-            notes: 'more private',
-            company: 'Engines',
-        })
-        await remove(member, CONTACTS, contact.id)
+    // A value that no other part of an entry can have
+    const textsOf = (mark: string, names: readonly string[]) =>
+        Object.fromEntries(names.map(name => [name, `${name}-${mark}`]))
 
-        const entries = (await rows(owner, 'core/audit_logs')).filter(
-            entry => entry.resource_id === contact.id
+    const CLIENT_TEXTS = [
+        'first_name',
+        'last_name',
+        'full_name',
+        'email',
+        'phone',
+        'company',
+        'job_title',
+        'notes',
+        'uid',
+    ]
+    const SERVER_TEXTS = ['dav_name', 'vcf', 'vcf_mark']
+    const BOOK_TEXTS = ['name', 'description']
+
+    const entriesOf = async (...ids: string[]) =>
+        (await rows(owner, 'core/audit_logs')).filter(entry =>
+            ids.includes(String(entry.resource_id))
+        )
+
+    const expectNone = (entries: Row[], texts: Record<string, string>[]) => {
+        const all = JSON.stringify(entries)
+        for (const value of texts.flatMap(Object.values)) expect(all).not.toContain(value)
+    }
+
+    test('the audit log has who changed what and when, and no text of a book or a contact', async () => {
+        const member = await clients.signIn('member')
+        const bookTexts = textsOf('book-made', BOOK_TEXTS)
+        const newBookTexts = textsOf('book-changed', BOOK_TEXTS)
+        const texts = textsOf('made', CLIENT_TEXTS)
+        const newTexts = textsOf('changed', CLIENT_TEXTS)
+        const serverTexts = textsOf('server', SERVER_TEXTS)
+        const all = [bookTexts, newBookTexts, texts, newTexts, serverTexts]
+
+        const book = await insert(member, BOOKS, { ...bookOf(member), ...bookTexts })
+        const contact = await insert(member, CONTACTS, { ...contactIn(book), ...texts })
+        const created = await entriesOf(book.id, contact.id)
+        expect(created.map(entry => entry.verb)).toEqual(['created', 'created'])
+        expectNone(created, all)
+
+        // A write of server code has no user, so it makes no entry
+        await server.records.update(CONTACTS, contact.id, serverTexts)
+        await update(member, BOOKS, book.id, newBookTexts)
+        await update(member, CONTACTS, contact.id, { ...newTexts, favorite: true })
+        // The contact goes with its book
+        await remove(member, BOOKS, book.id)
+
+        const entries = await entriesOf(book.id, contact.id)
+        expectNone(entries, all)
+        for (const id of [book.id, contact.id]) {
+            const verbs = entries.filter(entry => entry.resource_id === id).map(entry => entry.verb)
+            expect(verbs.sort()).toEqual(['created', 'deleted', 'updated'])
+        }
+        for (const entry of entries) {
+            expect(entry).toMatchObject({ actor: member.id, resource_label: null })
+            expect(entry.created).toEqual(expect.any(Number))
+        }
+        const updated = entries.find(
+            entry => entry.resource_id === contact.id && entry.verb === 'updated'
         )
         const redacted = { before: '[redacted]', after: '[redacted]', redacted: true }
-        expect(entries.map(entry => entry.verb).sort()).toEqual(['created', 'deleted', 'updated'])
-        for (const entry of entries) expect(entry.resource_label).toBe('Ada Lovelace')
-        expect(entries.find(entry => entry.verb === 'updated')?.changes).toMatchObject({
-            email: redacted,
-            phone: redacted,
-            notes: redacted,
-            company: { after: 'Engines' },
+        expect(updated?.changes).toMatchObject({
+            ...Object.fromEntries(CLIENT_TEXTS.map(name => [name, redacted])),
+            favorite: { before: false, after: true },
         })
-        const text = JSON.stringify(entries)
-        for (const secret of [...secrets, '+1 555 0111', 'more private']) {
-            expect(text).not.toContain(secret)
-        }
-        // A book is in the log too
-        expect((await rows(owner, 'core/audit_logs')).map(entry => entry.resource_id)).toContain(
-            book.id
-        )
     })
 })
