@@ -5,6 +5,9 @@ import {
     FAMILY_CONTACTS,
     LABEL_ASSIGNMENTS,
     LABELS,
+    MANY,
+    manyContact,
+    manyLabels,
     OTHER_CONTACTS,
     PAGED,
     pagedName,
@@ -20,6 +23,7 @@ export default defineSeed(async ctx => {
     const owner = await userOf(ctx, OWNER)
     const ids = await putContacts(ctx, await putBook(ctx, OWNER, owner), CONTACTS)
     await putLabels(ctx, owner, ids)
+    if (ctx.env === 'test-many-contacts') await putManyContacts(ctx, owner)
     // `test-setup-alone` has only the owner
     const other = await ctx.users.get(OTHER)
     if (other === null) return
@@ -31,6 +35,34 @@ export default defineSeed(async ctx => {
         await putCrowdedLabel(ctx)
     }
 })
+
+// A transaction has 1 s of CPU, and its hooks have limits of their own
+const MANY_AT_ONCE = 100
+
+// For `tests/measure/`. Thousands of `ctx.put` are one transaction each, so these rows go in batches with `ctx.db`. The
+// seed does not own them: a second run finds a batch and leaves it
+async function putManyContacts(ctx: SeedContext, owner: string) {
+    const book = await putBook(ctx, OWNER, owner)
+    for (let first = 1; first <= MANY.count; first += MANY_AT_ONCE) {
+        if (await ctx.db.get('contacts/contacts', ctx.id(`contact:many${first}`))) continue
+        const last = Math.min(first + MANY_AT_ONCE - 1, MANY.count)
+        await ctx.db.transaction(async tx => {
+            for (let number = first; number <= last; number += 1) {
+                const id = ctx.id(`contact:many${number}`)
+                await tx.create('contacts/contacts', { id, book, ...manyContact(number) })
+                for (const name of manyLabels(number)) {
+                    await tx.create('core/label_assignments', {
+                        id: ctx.id(`assignment:many${number}:${name}`),
+                        label: ctx.id(`label:${name}`),
+                        user: owner,
+                        collection: 'contacts/contacts',
+                        record_id: id,
+                    })
+                }
+            }
+        })
+    }
+}
 
 // For `contacts-names.spec.ts`: a contact as a phone makes it, with only a full name. The server keeps that name only
 // for a write that has a card. The form trims a phone, so a save that writes this untouched one would change it
