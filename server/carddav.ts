@@ -1,5 +1,6 @@
 // The address books of each user for CardDAV, at `/dav/card/...` and at the alias `/contacts`. The page of this package is
-// also at `/contacts`: `dav` takes a request there only when it is not a GET or a HEAD, or when it has Basic.
+// at `/a/contacts`, not at the alias. At the alias, `dav` takes a request only when it is not a GET or a HEAD, or when it
+// has Basic: the app answers all others.
 import { registries } from 'ferrobase:server'
 
 registries.provide('dav.addressbooks', {

@@ -133,6 +133,7 @@ test('the order of the list stays after a new load', async ({ page }) => {
 
 test('j, k and Enter move to a contact and open it', async ({ page }) => {
     await openContacts(page)
+    const home = new URL(page.url()).pathname
     const alice = rows(page).nth(0)
     await expect(alice).toContainText('Alice Johnson')
     const id = (await alice.getAttribute('data-testid'))?.replace('contact-row-', '')
@@ -145,12 +146,13 @@ test('j, k and Enter move to a contact and open it', async ({ page }) => {
     await expect(alice).toHaveAttribute('aria-current', 'true')
     await page.keyboard.press('Enter')
     // the address is the subject: the page of one contact comes later
-    await expect(page).toHaveURL(new RegExp(`/contacts/${id}$`))
+    await expect(page).toHaveURL(new RegExp(`${home}/${id}$`))
 })
 
 test('c opens the page of a new contact', async ({ page }) => {
     await openContacts(page)
+    const home = new URL(page.url()).pathname
     await page.keyboard.press('c')
     // the address is the subject: the page of a new contact comes later
-    await expect(page).toHaveURL(/\/contacts\/new$/)
+    await expect(page).toHaveURL(new RegExp(`${home}/new$`))
 })
