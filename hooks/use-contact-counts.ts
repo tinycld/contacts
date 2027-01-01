@@ -29,7 +29,8 @@ function countContacts({ connection, closed, userId }: Db) {
             measures: [{ fn: 'count', as: 'contacts' }],
         })
     )
-    // An aggregate reads one collection, so a label also counts its deleted contacts (G197)
+    // An aggregate reads one collection, so a label also counts its deleted contacts (G197). This goes at the pin that
+    // has the fix of G197
     const labels = createCollection(
         ferrobaseAggregate({
             connection,

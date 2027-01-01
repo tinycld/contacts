@@ -28,8 +28,9 @@ change them.
 
 ## To see the contacts of a label
 
-Choose the label under **Labels** in the sidebar. The number beside a label also
-counts contacts in **Deleted**.
+Choose the label under **Labels** in the sidebar. The number beside a label can
+be higher than the contacts that the label view shows. It also counts contacts
+that you deleted, also permanently.
 
 A label view shows at most 950 contacts. If the label has more, a message says so.
 The search in the label then finds only the contacts that the view has.

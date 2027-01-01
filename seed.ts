@@ -70,16 +70,19 @@ async function putManyContacts(ctx: SeedContext, owner: string) {
 async function putBigBook(ctx: SeedContext, owner: string) {
     const book = ctx.id('book:big')
     await ctx.put('contacts/books', { id: book, owner, name: BIG_BOOK.name })
-    // As `putManyContacts`: in batches, and a second run finds the batch and leaves it
-    if (await ctx.db.get('contacts/contacts', ctx.id('contact:big1'))) return
-    await ctx.db.transaction(async tx => {
-        for (let number = 1; number <= BIG_BOOK.count; number += 1) {
-            const id = ctx.id(`contact:big${number}`)
-            const first_name = `Big${String(number).padStart(3, '0')}`
-            const uid = `urn:uuid:00000000-0000-4000-d000-${String(number).padStart(12, '0')}`
-            await tx.create('contacts/contacts', { id, book, first_name, uid })
-        }
-    })
+    // As `putManyContacts`: in batches, and a second run finds a batch and leaves it
+    for (let first = 1; first <= BIG_BOOK.count; first += MANY_AT_ONCE) {
+        if (await ctx.db.get('contacts/contacts', ctx.id(`contact:big${first}`))) continue
+        const last = Math.min(first + MANY_AT_ONCE - 1, BIG_BOOK.count)
+        await ctx.db.transaction(async tx => {
+            for (let number = first; number <= last; number += 1) {
+                const id = ctx.id(`contact:big${number}`)
+                const first_name = `Big${String(number).padStart(3, '0')}`
+                const uid = `urn:uuid:00000000-0000-4000-d000-${String(number).padStart(12, '0')}`
+                await tx.create('contacts/contacts', { id, book, first_name, uid })
+            }
+        })
+    }
 }
 
 // For `contacts-names.spec.ts`: a contact as a phone makes it, with only a full name. The server keeps that name only

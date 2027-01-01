@@ -5,6 +5,7 @@ export const PAGE_SIZE = 190
 /**
  * The most rows of the list. The server takes a read of at most 1,000 rows, the client asks for the list with one row
  * more than it shows, and after some changes it reads all shown rows again with one such read (G194).
+ * This goes at the pin that has the fix of G194.
  */
 export const MOST_ROWS = 5 * PAGE_SIZE
 

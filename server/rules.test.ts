@@ -368,6 +368,32 @@ describe('contacts', () => {
     })
 })
 
+describe('the labels of a contact', () => {
+    // This asserts TODAY's result: core keeps the assignments of a deleted record, so the sidebar counts them. Core will
+    // remove them. When this test fails after that core change, turn it to the new result and correct `help/labels.md`
+    test('the label count of a contact that is deleted permanently', async () => {
+        const { member, contact } = await memberWithContact()
+        const label = await insert(member, 'core/labels', {
+            id: newId(),
+            name: 'Work',
+            color: '#336699',
+            scope: 'personal',
+            user: member.id,
+        })
+        await insert(member, 'core/label_assignments', {
+            id: newId(),
+            label: label.id,
+            user: member.id,
+            collection: CONTACTS,
+            record_id: contact.id,
+        })
+        await remove(member, CONTACTS, contact.id)
+        expect(await server.records.get(CONTACTS, contact.id)).toBeNull()
+        const assigned = await rows(member, 'core/label_assignments')
+        expect(assigned.filter(row => row.record_id === contact.id)).toHaveLength(1)
+    })
+})
+
 describe('books', () => {
     test('a book needs a name that is not blank', async () => {
         const member = await clients.signIn('member')

@@ -10,11 +10,19 @@ import schema from '../schema'
 import { useContactsUIStore } from '../stores/contacts-ui-store'
 import type { ContactSource } from './use-contacts'
 
+/** A row of the `left` join: with no id, no field of the contact is there. */
+type Found<Row> = { [K in keyof Row]: Exclude<Row[K], undefined> }
+
+// An assignment of a contact that is gone has no contact
+const hasContact = <Row extends { id: string | undefined }>(row: Row): row is Row & Found<Row> =>
+    row.id !== undefined
+
 /**
  * The contacts of a label, up to `MOST_ROWS` of them, filtered and searched on the device. It has no pages. The label is
  * on the assignment, which the server cannot filter contacts by. So a `left` join from the contacts reads page after page
  * of all contacts (G196). Ferrobase: an ordered live read stops at 1,000 rows (G194). So the query reads the first
  * assignments by id, and one more. The order by name is only among these rows.
+ * This goes at the pin that has the fix of G196 and G194.
  */
 export function useLabelContacts(
     { view, isFavorite, bookId }: ContactScope,
@@ -68,25 +76,20 @@ export function useLabelContacts(
 
     const label = cutLabel(data ?? [])
     // The contacts of the view, before a search
-    const inView = label.rows.filter(
-        contact =>
-            // An assignment of a contact that is gone has no contact
-            contact.id !== undefined &&
-            contact.kind === 'individual' &&
-            (view === 'deleted') === Boolean(contact.deleted_at) &&
-            (!isFavorite || contact.favorite) &&
-            (bookId === null || contact.book === bookId)
-    )
+    const inView = label.rows
+        .filter(hasContact)
+        .filter(
+            contact =>
+                contact.kind === 'individual' &&
+                (view === 'deleted') === Boolean(contact.deleted_at) &&
+                (!isFavorite || contact.favorite) &&
+                (bookId === null || contact.book === bookId)
+        )
     const found = typed.trim() ? inView.filter(contact => matchesSearch(contact, typed)) : inView
-    const rows = found.map(({ id, full_name, email, phone, company, favorite, deleted_at }) => ({
-        id,
-        full_name,
-        email,
-        phone,
-        company,
-        favorite,
-        deleted_at,
-    })) as ContactSource['rows']
+    // The type makes sure that a row has each field of a row of the list
+    const rows: ContactSource['rows'] = found.map(
+        ({ assignment, book, kind, ...contact }) => contact
+    )
 
     const retry = async () => {
         await reloadCrashed(assignments, undefined)

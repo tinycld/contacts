@@ -60,7 +60,7 @@ The `dav` package serves the books. This package gives it the two collections an
 The package adds these rules to a write, from CardDAV and from the app:
 
 - An address book needs a name.
-- A contact needs a UID, and the UID does not change after the create.
+- A contact needs a UID. The app does not change it after the create. A device can change it with a new card.
 - A book has one contact that is not deleted for each UID.
 - The default book cannot be deleted.
 - A book with more than 250 contacts, deleted ones too, cannot be deleted. The app says: "This address book has more than 250 contacts. Delete contacts permanently first."
@@ -84,6 +84,9 @@ A personal rule sees only the contacts of its user. A rule of the organization s
 | The list shows the first 950 contacts of a view. Search and filters find the others (in a label view, the search finds only the contacts that the list shows) | G194 |
 | The list sorts only by first name or last name | G195 |
 | An address book with more than 250 contacts, deleted ones too, cannot be deleted | G199 |
+| The server reads a last search term of one letter as a whole word, so the device reads that letter in the rows that came | G200 |
+| The number beside a label also counts deleted contacts | G197 |
+| When the app removes a value, CardDAV removes only the first line of that property from a stored card | G192 |
 
 A search shows at most 200 results. The G numbers are rows of `FERROBASE-GAPS.md` of core.
 

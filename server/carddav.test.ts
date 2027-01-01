@@ -509,6 +509,30 @@ describe('the access', () => {
         expect(await contactOf(id)).toMatchObject({ book: member.book })
     })
 
+    // As in the app (CONVERSION.md "Package access"): the guard refuses the writes, and the rules of the schema decide
+    // the reads. So the level `none` does not hide the own rows, also from a phone
+    test('a user with no access to contacts still reads the own book by CardDAV and writes nothing', async () => {
+        const member = await newPhone('member')
+        const { uid, path, id } = await fromPhone(member)
+        await insert(owner, 'core/org_pkg_access', {
+            id: newId(),
+            user: member.id,
+            pkg: 'contacts',
+            access: 'none',
+        })
+        const listed = await dav(member, 'PROPFIND', bookPath(member), { headers: { depth: '1' } })
+        expect(listed.status, listed.text).toBe(207)
+        expect(listed.text).toContain(path)
+        const read = await dav(member, 'GET', path)
+        expect(read.status, read.text).toBe(200)
+        expect(read.text).toContain('FN:Ada Byron')
+        const changed = await put(member, path, adaCard(uid).replace('+44 1', '+44 9'))
+        expect(changed.status, changed.text).toBe(403)
+        const removed = await dav(member, 'DELETE', path)
+        expect(removed.status, removed.text).toBe(403)
+        expect(await contactOf(id)).toMatchObject({ phone: '+44 1', deleted_at: null })
+    })
+
     test('an app password for mail gives no access', async () => {
         const member = await newPhone('member')
         const { path } = await fromPhone(member)
