@@ -51,7 +51,6 @@ function NewContactForm() {
             </PageHeader>
             <ContactForm
                 control={form.control}
-                errors={form.errors}
                 isSubmitted={form.isSubmitted}
                 onNameChange={form.onNameChange}
                 isEditable

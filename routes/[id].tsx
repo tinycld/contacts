@@ -80,7 +80,6 @@ function ContactBody({ id, edit, canWrite }: ContactBodyProps) {
             <ContactLabels contactId={id} isEditable={canWrite} />
             <ContactForm
                 control={edit.control}
-                errors={edit.errors}
                 isSubmitted={edit.isSubmitted}
                 onNameChange={edit.onNameChange}
                 isEditable={canWrite}

@@ -4,7 +4,7 @@ import { useLiveQuery } from '@tanstack/react-db'
 import { log } from '@tinycld/core/client/lib/logger'
 import { useMutation } from '@tinycld/core/client/lib/mutations'
 import { useLiveForm } from '@tinycld/core/client/ui/forms'
-import { type ContactValues, columnsOf, contactSchema, valuesOf } from '../lib/contact-schema'
+import { type ContactValues, columnsOf, contactSchemaOf, valuesOf } from '../lib/contact-schema'
 import { reloadCrashed } from '../lib/reload-crashed'
 import schema from '../schema'
 
@@ -23,7 +23,7 @@ export function useEditContact(id: string) {
     const contact = data && !data.deleted_at ? data : undefined
 
     const live = useLiveForm({
-        schema: contactSchema,
+        schema: contactSchemaOf(contact),
         name: id,
         values: contact && valuesOf(contact),
         collection: 'contacts/contacts',
@@ -57,7 +57,6 @@ export function useEditContact(id: string) {
         /** True when the user typed something that is not saved. The page then stays, also with no contact. */
         isDirty: live.isDirty,
         control: live.form.control,
-        errors,
         isSubmitted,
         isSaving,
         onSave: () => void onSave(),

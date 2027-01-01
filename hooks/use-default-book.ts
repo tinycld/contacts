@@ -1,22 +1,35 @@
 import type { Connection } from '@ferrobase/client'
-import { useFerrobase } from '@ferrobase/client/react'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useFerrobase, usePackage } from '@ferrobase/client/react'
+import { eq } from '@tanstack/db'
+import { useQuery } from '@tanstack/react-query'
+import { useMyLiveQuery } from '@tinycld/core/client/lib/use-my-live-query'
+import { usePkgAccessResult } from '@tinycld/core/client/lib/use-pkg-access'
 import type { Rpc } from '../ferrobase-rpc'
+import schema from '../schema'
 
 /**
- * Asks the server for the address book of the user, which makes it when there is none. It asks at the first screen of
- * the package, so that a CardDAV client finds the book of a user who is older than the package. It gives a function for
- * the id of the book. The id is null for a user with read-only access who has no book.
+ * The address book for new contacts, live. The server makes it at the first screen of the package, so that a CardDAV
+ * client finds the book of a user who is older than the package, and also when the access becomes full later. It gives a
+ * function for the id of the book, which is null for a user who may not write and has no book.
  */
 export function useDefaultBook() {
     const { connection, userId } = useFerrobase()
-    const queryClient = useQueryClient()
-    const options = {
+    const books = usePackage('contacts').collection(schema.books)
+    const { access } = usePkgAccessResult('contacts')
+    const { data, isReady } = useMyLiveQuery(
+        (q, { userId }) =>
+            q
+                .from({ book: books })
+                .where(({ book }) => eq(book.default_for, userId))
+                .findOne(),
+        { queryKey: ['contact-default-book'] }
+    )
+    const open = () => (connection as Connection<Rpc>).call('contacts.openBook', null)
+    useQuery({
         queryKey: ['contacts-default-book', userId],
-        queryFn: () => (connection as Connection<Rpc>).call('contacts.openBook', null),
-        staleTime: Number.POSITIVE_INFINITY,
-    }
-    useQuery(options)
-    // Waits for the call that runs, and asks again after one that failed
-    return async () => (await queryClient.ensureQueryData(options)).id
+        queryFn: open,
+        enabled: access === 'full' && isReady && !data,
+    })
+    // The server decides for a book that did not come yet, and no answer of before is kept
+    return async () => data?.id ?? (await open()).id
 }

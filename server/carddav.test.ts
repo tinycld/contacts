@@ -219,6 +219,15 @@ describe('the cards', () => {
         })
     })
 
+    test('a card with only FN keeps its name after a web edit of the note', async () => {
+        const { path, id, row } = await fromPhone(ada, uid => vcard(`UID:${uid}`, 'FN:Mom'))
+        expect(row).toMatchObject({ full_name: 'Mom' })
+        await webEdit(ada, id, { notes: 'Call on Sunday' })
+        expect(await server.records.get(CONTACTS, id)).toMatchObject({ full_name: 'Mom' })
+        const lines = linesOf((await dav(ada, 'GET', path)).text)
+        expect(lines).toEqual(expect.arrayContaining(['FN:Mom', 'NOTE:Call on Sunday']))
+    })
+
     test('a web edit keeps the photo and the second email', async () => {
         const { path, id, etag } = await fromPhone(ada)
         const before = await sync(ada)

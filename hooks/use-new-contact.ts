@@ -21,6 +21,7 @@ export function useNewContact() {
         resolver: zodResolver(contactSchema),
         defaultValues: EMPTY_CONTACT,
     })
+    // For `onNameChange`, which reads them in an event: `ContactForm` shows them
     const { errors, isSubmitted } = formState
 
     const create = useMutation({
@@ -37,7 +38,6 @@ export function useNewContact() {
                         book,
                         uid: `urn:uuid:${crypto.randomUUID()}`,
                         kind: 'individual',
-                        favorite: false,
                     }),
                 change: (id, changed) =>
                     contacts.update(id, draft => {
@@ -45,7 +45,6 @@ export function useNewContact() {
                     }),
             })
         },
-        onSuccess: goBack,
         onError: handleMutationErrorsWithForm({
             setError,
             getValues,
@@ -54,13 +53,19 @@ export function useNewContact() {
         }),
     })
 
+    // Also after the success, until the page is gone: a second press would make a second contact
+    const isSaving = create.isPending || create.isSuccess
+    // `onSuccess` of the call does not run after the page is gone, so Back during the save is one step
+    const save = (values: ContactValues) => {
+        if (!isSaving) create.mutate(values, { onSuccess: goBack })
+    }
+
     return {
         control,
-        errors,
         isSubmitted,
-        isSaving: create.isPending,
+        isSaving,
         goBack,
-        onSave: () => void handleSubmit(values => create.mutate(values))(),
+        onSave: () => void handleSubmit(save)(),
         // The error of the first name is about the three names, so another name can end it
         onNameChange: () => {
             if (errors.first_name) void trigger('first_name')

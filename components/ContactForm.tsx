@@ -4,6 +4,7 @@ import {
     FormErrorSummary,
     TextAreaInput,
     TextInput,
+    useFormErrors,
 } from '@tinycld/core/client/ui/form'
 import { Building2, FileText, Mail, Phone, User } from 'lucide-react-native'
 import { View } from 'react-native'
@@ -11,7 +12,6 @@ import type { ContactValues } from '../lib/contact-schema'
 
 interface ContactFormProps {
     control: Control<ContactValues>
-    errors: FieldErrors<ContactValues>
     isSubmitted: boolean
     /** False for a user with read-only access. */
     isEditable: boolean
@@ -20,10 +20,16 @@ interface ContactFormProps {
 }
 
 export function ContactForm(props: ContactFormProps) {
-    const { control, errors, isSubmitted, isEditable, onNameChange } = props
+    const { control, isSubmitted, isEditable, onNameChange } = props
+    // A refusal can come after the submit, which compiled code sees only through this hook
+    const { root, ...others } = useFormErrors({ control })
+    const refusal: FieldErrors<ContactValues> = { root }
+    const fieldErrors: FieldErrors<ContactValues> = others
     return (
         <View className="gap-1">
-            <FormErrorSummary errors={errors} isEnabled={isSubmitted} showFieldNames={false} />
+            {/* A refusal of no field also shows with no submit: a contact that is gone has none */}
+            <FormErrorSummary errors={refusal} title={null} variant="destructive" isEnabled />
+            <FormErrorSummary errors={fieldErrors} isEnabled={isSubmitted} showFieldNames={false} />
 
             <View className="flex-row gap-2">
                 <View className="min-w-0 flex-1">

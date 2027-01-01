@@ -1,6 +1,6 @@
 import { hexToRgba } from '@tinycld/core/shared/lib/color-utils'
 import { describe, expect, it } from 'vitest'
-import { columnsOf, contactSchema, valuesOf } from './contact-schema'
+import { columnsOf, contactSchema, contactSchemaOf, valuesOf } from './contact-schema'
 
 const blank = {
     first_name: '',
@@ -77,6 +77,32 @@ describe('contactSchema', () => {
         const result = contactSchema.safeParse({ ...blank, first_name: 'Ada', email: 'nope' })
         expect(result.success).toBe(false)
         expect(result.error?.issues[0]?.path).toEqual(['email'])
+    })
+})
+
+// A card of a phone can have only `FN`: the server then keeps that name
+describe('contactSchemaOf, the schema of an edit', () => {
+    const onlyFullName = { first_name: null, last_name: null, company: null, full_name: 'Mom' }
+
+    it('an edit of a contact with only a full name is accepted', () => {
+        const schema = contactSchemaOf(onlyFullName)
+        expect(schema.safeParse({ ...blank, notes: 'Call on Sunday' }).success).toBe(true)
+    })
+
+    it('a new contact with no name is refused', () => {
+        const result = contactSchemaOf().safeParse({ ...blank, notes: 'Call on Sunday' })
+        expect(result.error?.issues[0]?.message).toBe(NEEDS_NAME)
+    })
+
+    it('an edit with no full name and no name is refused', () => {
+        const schema = contactSchemaOf({ ...onlyFullName, full_name: '  ' })
+        expect(schema.safeParse(blank).error?.issues[0]?.message).toBe(NEEDS_NAME)
+    })
+
+    // The full name then comes from these fields, so the server would empty it
+    it('an edit that clears the names that give the full name is refused', () => {
+        const schema = contactSchemaOf({ ...onlyFullName, first_name: 'Ada', full_name: 'Ada' })
+        expect(schema.safeParse(blank).error?.issues[0]?.message).toBe(NEEDS_NAME)
     })
 })
 
