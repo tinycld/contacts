@@ -65,6 +65,8 @@ test('the list is large enough for a finger', async ({ page }) => {
     await expectTouchSize(
         sidebar(page).getByText('+ Create contact', { exact: true }).locator('..')
     )
-    // Not the items: `SidebarItem` of core is 36 px high, and a package cannot set its size
+    // Left out: the four items of the sidebar (Contacts, Favorites, Deleted, a label). `SidebarItem` of core is 36 px
+    // high, and a package cannot set its size. The base lane gives it the finger size in core, as it did for `Button`.
+    // Add the four items here when that change is on `v1`
     await expectTouchSize(sidebar(page).getByRole('button', { name: 'Manage labels' }))
 })

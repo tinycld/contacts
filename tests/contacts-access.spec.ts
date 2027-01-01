@@ -5,11 +5,12 @@ import {
     expect,
     loginAs,
     navigateToPackage,
+    PHONE,
     TEST_COLLABORATOR_EMAIL,
     TEST_COLLABORATOR_PASSWORD,
     test,
 } from '@tinycld/core/e2e-helpers'
-import { heading, openContacts, row, sidebar } from './helpers'
+import { heading, openContacts, openSidebar, row, sidebar } from './helpers'
 
 test.use({ seedEnv: 'test-lists' })
 
@@ -29,14 +30,44 @@ test('a second address book has its own contacts, and it can be deleted', async 
     await expect(sidebar(page).getByText('Family', { exact: true })).toHaveCount(0)
 })
 
-test('a read-only user gets no control that writes', async ({ page }) => {
+// The controls that a row shows on a hover. The test of the writer shows that they are there to find
+const HOVER_CONTROLS = ['Star', 'Delete', 'Edit']
+
+type Page = Parameters<typeof loginAs>[0]
+
+async function openAsReader(page: Page) {
     await loginAs(page, TEST_COLLABORATOR_EMAIL, TEST_COLLABORATOR_PASSWORD)
     await navigateToPackage(page, 'contacts')
     await expect(row(page, 'Wanda Ortiz')).toBeVisible()
+}
 
+test('a user who can write gets the controls of a row on a hover', async ({ page }) => {
+    await openContacts(page)
+    await expect(sidebar(page).getByText('+ Create contact', { exact: true })).toBeVisible()
+    await row(page, 'David Brown').hover()
+    for (const name of HOVER_CONTROLS) {
+        await expect(row(page, 'David Brown').getByLabel(name, { exact: true })).toBeVisible()
+    }
+})
+
+test('a read-only user gets no control that writes', async ({ page }) => {
+    await openAsReader(page)
     await expect(sidebar(page).getByText('+ Create contact', { exact: true })).toHaveCount(0)
     await row(page, 'Wanda Ortiz').hover()
-    for (const name of ['Star', 'Delete', 'Edit', 'More actions']) {
+    for (const name of HOVER_CONTROLS) {
         await expect(row(page, 'Wanda Ortiz').getByLabel(name, { exact: true })).toHaveCount(0)
     }
+})
+
+test.describe('on a phone', () => {
+    test.use({ viewport: PHONE, hasTouch: true })
+
+    test('a read-only user gets no control that writes', async ({ page }) => {
+        await openAsReader(page)
+        for (const name of ['Star', 'Unstar', 'More actions']) {
+            await expect(row(page, 'Wanda Ortiz').getByLabel(name, { exact: true })).toHaveCount(0)
+        }
+        await openSidebar(page)
+        await expect(sidebar(page).getByText('+ Create contact', { exact: true })).toHaveCount(0)
+    })
 })
