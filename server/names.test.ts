@@ -100,3 +100,30 @@ describe('each write of a contact', () => {
         expect(await stored(id)).toMatchObject({ uid })
     })
 })
+
+describe('a full name that a client sends', () => {
+    test('a client cannot set the full name alone', async () => {
+        const { id } = await insert(member, CONTACTS, contact({ first_name: 'Ada' }))
+        await update(member, CONTACTS, id, { full_name: 'Mallory' })
+        expect(await stored(id)).toMatchObject({ full_name: 'Ada' })
+    })
+
+    test('a create with no name part gets no full name', async () => {
+        const { id } = await insert(member, CONTACTS, contact({ full_name: 'Mallory' }))
+        expect(await stored(id)).toMatchObject({ full_name: null })
+    })
+
+    test('the full name of a phone card stays after a web edit of another field', async () => {
+        const values = {
+            first_name: 'Ada',
+            last_name: 'Lovelace',
+            full_name: 'Dr. Ada Lovelace',
+            vcf: CARD,
+        }
+        const made = contact(values)
+        await server.records.create(CONTACTS, made)
+        await update(member, CONTACTS, made.id, { phone: '+1 555 0100' })
+        await update(member, CONTACTS, made.id, { favorite: true })
+        expect(await stored(made.id)).toMatchObject({ full_name: 'Dr. Ada Lovelace' })
+    })
+})

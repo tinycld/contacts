@@ -84,8 +84,10 @@ async function leaverWithContact() {
     const leaver = await newUser('member')
     const book = await defaultBookOf(leaver)
     const contact = await insert(leaver, CONTACTS, contactIn(book))
-    const account = await server.records.get('users', leaver.id)
-    return { leaver, book, contact, name: String(account?.name) }
+    // A test user has no name
+    const name = 'Lee Leaver'
+    await server.records.update('users', leaver.id, { name })
+    return { leaver, book, contact, name }
 }
 
 describe('the default book', () => {
@@ -102,6 +104,15 @@ describe('the default book', () => {
             ])
             expect(await openBook(user)).toEqual({ id: books[0]?.id })
         }
+    })
+
+    test('the call takes no input', async () => {
+        const member = await newUser('member')
+        const input = { id: 'x' } as unknown as null
+        await expect(member.connection.call('contacts.openBook', input)).rejects.toMatchObject({
+            code: 'rejected',
+            reason: 'bad_arguments',
+        })
     })
 
     test('two calls at one time make one default book', async () => {
@@ -191,6 +202,17 @@ describe('the removal of a person', () => {
             })
         )
         expect(await openBook(heir)).toEqual({ id: main.id })
+    })
+
+    test('the book of a leaver with no name has the email in its name', async () => {
+        const { leaver, book } = await leaverWithContact()
+        const heir = await newUser('member')
+        await server.records.update('users', leaver.id, { name: '  ' })
+        const email = String((await server.records.get('users', leaver.id))?.email)
+        await removeUser(leaver, heir)
+        expect(await server.records.get(BOOKS, String(book.id))).toMatchObject({
+            name: `Contacts of ${email}`,
+        })
     })
 
     test('with no new owner the book stays, and nobody reads it', async () => {

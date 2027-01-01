@@ -61,6 +61,7 @@ hooks.offboard(async ({ user, to, db }) => {
     if (to === null) return
     const book = await findDefaultBook(db, user.id)
     if (book === null) return
-    const changes = { default_for: null, name: `Contacts of ${user.name}` }
+    const leaver = user.name.trim() || user.email || 'a removed person'
+    const changes = { default_for: null, name: `Contacts of ${leaver}` }
     await db.update(BOOKS, book, changes, { record: false })
 })
