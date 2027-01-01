@@ -255,6 +255,16 @@ describe('the cards', () => {
         expect(linesOf(answer.text)).toEqual(expect.arrayContaining([SECOND_EMAIL, PHOTO]))
     })
 
+    // This asserts a WRONG result: the merge of `dav` changes only the first line of a property (Ferrobase gap G192).
+    // When this test fails, the gap is closed: then assert that no `NOTE` is left, and remove this note.
+    test('G192: a second NOTE line stays after the web removes the note', async () => {
+        const twoNotes = (uid: string) => vcard(`UID:${uid}`, 'FN:Ada', 'NOTE:One', 'NOTE:Two')
+        const { path, id } = await fromPhone(ada, twoNotes)
+        await webEdit(ada, id, { notes: null })
+        const lines = linesOf((await dav(ada, 'GET', path)).text)
+        expect(lines.filter(line => line.startsWith('NOTE'))).toEqual(['NOTE:Two'])
+    })
+
     test('each other value removed in the web app is gone from the card', async () => {
         const { path, id } = await fromPhone(ada)
         await webEdit(ada, id, { phone: null, email: null, company: '', job_title: null })
@@ -333,7 +343,8 @@ describe('one UID in a book', () => {
 describe('the name of a book', () => {
     test('a phone cannot give a book an empty name', async () => {
         const member = await newPhone('member')
-        for (const name of ['', '   ']) {
+        // The last two have only characters of no width
+        for (const name of ['', '   ', '\u200B', ' \u200B\u200C\u200D\uFEFF ']) {
             await renameBook(member, bookPath(member), name)
             expect((await server.records.get(BOOKS, member.book))?.name).toBe('Contacts')
             const made = await makeBook(member, newBookPath(member), name)
@@ -406,6 +417,23 @@ describe('the access', () => {
         expect((await makeBook(member, second, 'Work')).status).toBe(201)
         const moved = await transfer(member, 'MOVE', path, `${second}${newId()}.vcf`)
         expect(moved.status, moved.text).toBe(201)
+    })
+
+    test('no card goes into the book of another user by the own home', async () => {
+        const member = await newPhone('member')
+        const { path, id } = await fromPhone(member)
+        const inOther = () => `${homeOf(member)}contacts/${ada.book}/${newId()}.vcf`
+        const before = await rows(ada, CONTACTS)
+        const uid = `urn:uuid:${crypto.randomUUID()}`
+        const added = await put(member, inOther(), adaCard(uid))
+        expect(added.status, added.text).toBe(404)
+        for (const method of ['COPY', 'MOVE'] as const) {
+            const answer = await transfer(member, method, path, inOther())
+            expect([403, 404, 409], answer.text).toContain(answer.status)
+        }
+        expect(await rows(ada, CONTACTS)).toEqual(before)
+        expect((await rows(member, CONTACTS)).map(row => row.id)).toEqual([id])
+        expect(await contactOf(id)).toMatchObject({ book: member.book, deleted_at: null })
     })
 
     test('read-only access refuses a new book, a new name and a move', async () => {

@@ -49,9 +49,12 @@ hooks.after('users', 'create', async ({ record, db }) => {
     })
 })
 
+// `trim` keeps these
+const NO_WIDTH = /[\u200B-\u200D\uFEFF]/g
+
 // `required` permits a text of white space, and CardDAV gives an empty text too
 function requireName(name: string) {
-    if (name.trim() === '') {
+    if (name.replace(NO_WIDTH, '').trim() === '') {
         throw reject('name_required', 'An address book needs a name.', { field: 'name' })
     }
 }
