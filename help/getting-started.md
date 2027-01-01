@@ -30,7 +30,7 @@ In the phone app, pull the list down to load all data again. A web browser at ph
 
 ## A contact record
 
-Each contact has: first name (required), last name, company, job title, email, phone, notes, and a favorite flag. Behind the scenes each contact also gets a stable `vcard_uid` so re-imports from Google Takeout or other CardDAV clients deduplicate cleanly instead of creating copies.
+Each contact has: first name, last name, company, job title, email, phone, notes, and a favorite flag. It needs a first name, a last name or a company. A contact from a phone that has only a full name keeps that name until you enter a first or a last name. Behind the scenes each contact also gets a stable `UID` so re-imports from Google Takeout or other CardDAV clients deduplicate cleanly instead of creating copies.
 
 ## Where to go next
 

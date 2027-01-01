@@ -3,8 +3,11 @@
 import {
     clickSidebarItem,
     expect,
+    findMember,
+    login,
     loginAs,
     navigateToPackage,
+    openMembers,
     PHONE,
     TEST_COLLABORATOR_EMAIL,
     TEST_COLLABORATOR_PASSWORD,
@@ -58,6 +61,67 @@ test('a read-only user gets no control that writes', async ({ page }) => {
         await expect(row(page, 'Wanda Ortiz').getByLabel(name, { exact: true })).toHaveCount(0)
     }
 })
+
+test('a read-only user reads a contact and cannot change it', async ({ page }) => {
+    await openAsReader(page)
+    await row(page, 'Wanda Ortiz').click()
+    const first = page.getByRole('textbox', { name: 'First name', exact: true })
+    await expect(first).toHaveValue('Wanda')
+    await expect(first).not.toBeEditable()
+    for (const name of ['Save', 'Star', 'Unstar']) {
+        await expect(page.getByRole('button', { name, exact: true })).toHaveCount(0)
+    }
+    await expect(page.getByRole('checkbox')).toHaveCount(0)
+})
+
+// A guest with read-only access has no address book: the server makes it when the access becomes full
+test('a user whose access becomes full makes a contact with no reload', async ({
+    page,
+    browser,
+    newMember,
+}) => {
+    const account = await newMember('guest')
+    const saves = watchRecordWrites(page)
+    await login(page)
+    await openMembers(page)
+    await (await findMember(page, account.email)).click()
+    const level = (name: string) => page.getByTestId(`package-access-contacts-${name}`)
+    await expect(level('default')).toBeChecked()
+    await level('readonly').click()
+    // The radio shows the new level before the server has it
+    await expect.poll(() => saves.count).toBe(1)
+
+    const context = await browser.newContext()
+    const person = await context.newPage()
+    await loginAs(person, account.email, account.password, { startAt: '/contacts' })
+    await expect(heading(person, 'Contacts (0)')).toBeVisible()
+    const create = sidebar(person).getByText('+ Create contact', { exact: true })
+    await expect(create).toHaveCount(0)
+
+    await level('full').click()
+    await create.click()
+    await person.getByRole('textbox', { name: 'First name', exact: true }).fill('Nora')
+    await person.getByRole('button', { name: 'Create', exact: true }).click()
+    await expect(heading(person, 'Contacts (1)')).toBeVisible()
+    await context.close()
+})
+
+/** The number of writes that the server accepted from the page. Call it before the first of them. */
+function watchRecordWrites(page: Page) {
+    const saves = { count: 0 }
+    const sent = new Set<string>()
+    page.on('websocket', socket => {
+        socket.on('framesent', ({ payload }) => {
+            const { t, id } = JSON.parse(String(payload))
+            if (t === 'write') sent.add(id)
+        })
+        socket.on('framereceived', ({ payload }) => {
+            const { t, id, ok } = JSON.parse(String(payload))
+            if (t === 'writeResult' && ok && sent.has(id)) saves.count += 1
+        })
+    })
+    return saves
+}
 
 test.describe('on a phone', () => {
     test.use({ viewport: PHONE, hasTouch: true })

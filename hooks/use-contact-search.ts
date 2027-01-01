@@ -1,18 +1,14 @@
-import { type FerrobaseCollection, ferrobaseSearch } from '@ferrobase/client'
+import { ferrobaseSearch } from '@ferrobase/client'
 import { and, eq, type FilterExpr, isNull, not } from '@ferrobase/client/schema'
 import { createCollection } from '@tanstack/react-db'
 import type { Db } from '@tinycld/core/client/lib/data'
+import { type Contacts, SEARCH_GC_MS } from '../lib/contact-suggestions'
 import { type ContactScope, MOST_FOUND } from '../lib/list-pages'
 import type { SortDirection, SortField } from '../lib/sort'
 import schema from '../schema'
 
 /** One character is not sent to the server: it finds nothing there. */
 export const isServerSearch = (typed: string) => typed.trim().length >= 2
-
-/** The server gives a connection 8 live searches. Each text that a person types is one, so an old one must end soon. */
-const SEARCH_GC_MS = 100
-
-type Contacts = FerrobaseCollection<typeof schema.contacts>
 
 /** The contacts that the server finds for the text, in the order of the list. */
 export function searchContacts(

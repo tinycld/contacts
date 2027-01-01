@@ -9,9 +9,9 @@ order: 20
 
 Click **+ Create contact** in the sidebar (or press **c** anywhere in the Contacts list). The new-contact form opens.
 
-Fill in:
+Fill in at least a first name, a last name or a company:
 
-- **First name** — required. The cursor lands here automatically.
+- **First name** — the cursor lands here automatically.
 - **Last name** — optional.
 - **Company** — the organization the person works for. Optional.
 - **Job title** — their role at the company. Optional.
@@ -19,7 +19,7 @@ Fill in:
 - **Phone** — one number.
 - **Notes** — a rich-text field for free-form info. Markdown-like formatting works.
 
-Click **Save** to commit. The contact appears in your list immediately and propagates to any CardDAV clients connected to your address book within seconds.
+Click **Create**, or press **⌘↵**, to commit. The contact appears in your list immediately and propagates to any CardDAV clients connected to your address book within seconds.
 
 To mark a contact as a favorite, tap the **star** on its row or on the contact's detail view — see [Favorites and deletion](help://contacts:favorites-and-deletion).
 
