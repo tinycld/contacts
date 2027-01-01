@@ -93,7 +93,7 @@ export const ContactRow = memo(function ContactRow({
     )
 
     return (
-        <SwipeableRow actions={swipeActions} enabled={canWrite && isPhone}>
+        <SwipeableRow rowId={contact.id} actions={swipeActions} enabled={canWrite && isPhone}>
             {row}
         </SwipeableRow>
     )
