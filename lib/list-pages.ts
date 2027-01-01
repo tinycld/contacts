@@ -11,6 +11,9 @@ export const MOST_ROWS = 5 * PAGE_SIZE
 /** The most results of a search that the list shows. */
 export const MOST_FOUND = 200
 
+/** The wait for the end of typing, before the list asks the server for the text. */
+export const DEBOUNCE_MS = 200
+
 /** What narrows the contacts of one view. */
 export interface ContactScope {
     view: 'live' | 'deleted'
@@ -58,6 +61,8 @@ export function isTooWide(error: { code?: string } | undefined, isSearch: boolea
 
 interface Cuts {
     isSearchCut?: boolean
+    /** The server cut a search, and one letter is matched on the device after the cut. */
+    isSearchPart?: boolean
     isListFull?: boolean
     /** One letter was typed, and the list is not all on the device. */
     isLetterLeft?: boolean
@@ -66,7 +71,14 @@ interface Cuts {
 }
 
 /** What the list says about the contacts that it does not show. Null when there are none. */
-export function noticeOf({ isSearchCut, isListFull, isLetterLeft, labelShown }: Cuts) {
+export function noticeOf({
+    isSearchCut,
+    isSearchPart,
+    isListFull,
+    isLetterLeft,
+    labelShown,
+}: Cuts) {
+    if (isSearchPart) return 'Some results can be missing. Type more to narrow the search.'
     if (isSearchCut) {
         return `Showing the first ${MOST_FOUND} results. Type more to narrow the search.`
     }

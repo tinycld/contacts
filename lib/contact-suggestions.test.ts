@@ -15,7 +15,8 @@ import {
     testClients,
 } from '@tinycld/core/server-test-helpers'
 import { afterAll, beforeAll, expect, test } from 'vitest'
-import { MOST_SUGGESTIONS, searchSuggestions } from './contact-suggestions'
+import { MOST_SUGGESTIONS, searchSuggestions, suggestionsOf } from './contact-suggestions'
+import { serverSearchOf } from './search-text'
 
 const CONTACTS = 'contacts/contacts'
 
@@ -75,7 +76,7 @@ async function seed(user: string, other: SignedInClient) {
 
 async function suggested(text: string) {
     if (db === undefined) throw new Error('no data of the user')
-    const source = searchSuggestions(db, text)
+    const source = searchSuggestions(db, serverSearchOf(text))
     const found = createLiveQueryCollection({
         query: q =>
             q
@@ -83,12 +84,26 @@ async function suggested(text: string) {
                 .orderBy(({ contact }) => contact.first_name)
                 .orderBy(({ contact }) => contact.id),
     })
-    return (await found.toArrayWhenReady()).map(row => row.first_name)
+    const rows = suggestionsOf(await found.toArrayWhenReady(), text)
+    // A connection holds at most 8 live searches
+    await found.cleanup()
+    await source.cleanup()
+    return rows.map(row => row.first_name)
 }
 
 // Not one with no email, not a deleted one, not one of another user, and not a match in the notes
 test('the suggestions are the own contacts with an email that match by name or email', async () => {
     expect(await suggested('qu')).toEqual(['Quinn', 'Rhea'])
+})
+
+// The server takes one letter after a word as a whole word
+test('a letter after a word is the start of a name or a part of an email', async () => {
+    expect(await suggested('ada.e')).toEqual(['Ada'])
+    expect(await suggested('ada@example.t')).toEqual(['Ada'])
+    // 'quiet' is in the notes, which a suggestion does not search
+    expect(await suggested('ada.q')).toEqual([])
+    // The first 8 by name do not have the word, so the server must give more than 8
+    expect(await suggested('example.z')).toHaveLength(MOST_SUGGESTIONS)
 })
 
 test('the suggestions are at most 8, the first by name', async () => {
