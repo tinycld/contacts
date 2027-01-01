@@ -10,6 +10,9 @@ export default defineManifest({
     server: 'server/index.ts',
     client: {
         nav: { label: 'Contacts', icon: 'users', order: 10 },
-        slots: { 'core.contactSuggestions': 'components/ContactSuggestions' },
+        slots: {
+            'core.contactSuggestions': 'components/ContactSuggestions',
+            'core.packageKey': 'client/package-key',
+        },
     },
 })

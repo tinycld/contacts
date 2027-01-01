@@ -5,6 +5,11 @@ tags: [shortcuts, keyboard, hotkeys]
 order: 100
 ---
 
+## To open Contacts
+
+Press `t`, then `o`. The keys work on each page of the app. They do nothing while
+a dialog, a drawer or a menu is open, or while you type in a field.
+
 ## In the contact list
 
 | Shortcut | Action |
