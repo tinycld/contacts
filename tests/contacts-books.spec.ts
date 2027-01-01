@@ -14,9 +14,9 @@ test('a large address book is not deleted, and the app says why', async ({ page 
     await page.getByRole('button', { name: 'Delete address book', exact: true }).click()
     const confirm = page.getByRole('dialog', { name: `Delete "${BIG_BOOK.name}"?`, exact: true })
     await confirm.getByRole('button', { name: 'Delete address book', exact: true }).click()
-    await expect(
-        page.getByText('This address book has more than 250 contacts. Delete contacts first.')
-    ).toBeVisible()
+    const refusal =
+        'This address book has more than 250 contacts. Delete contacts permanently first.'
+    await expect(page.getByText(refusal)).toBeVisible()
 
     await clickSidebarItem(page, BIG_BOOK.name)
     await expect(heading(page, title)).toBeVisible()

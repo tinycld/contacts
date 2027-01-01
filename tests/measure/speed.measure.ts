@@ -119,7 +119,7 @@ for (let run = 1; run <= RUNS; run += 1) {
 /** The `authorization` header of a phone of the test user, with an app password, and the path of its address book. */
 async function phoneOf(server: TestServer) {
     const user = await server.signInAs(TEST_USER_EMAIL)
-    // raw write: the measure is of the server, and a phone has only this password
+    // raw write: setup of a measure, not the thing measured; the screen is covered by core's own spec
     const made = await user.fetch('/api/auth/app-passwords', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },

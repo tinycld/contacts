@@ -108,6 +108,18 @@ test('Create stays in view at the last field of a new contact', async ({ page })
     await expect(page.getByRole('button', { name: 'Create', exact: true })).toBeInViewport()
 })
 
+test('Save stays in view at the last field of a contact', async ({ page }) => {
+    await openContacts(page)
+    await row(page, 'Bob Smith').click()
+    const notes = page.getByRole('textbox', { name: 'Notes', exact: true })
+    await expect(notes).toBeVisible()
+    await page.setViewportSize({ width: PHONE.width, height: 400 })
+    await notes.click()
+    await notes.scrollIntoViewIfNeeded()
+    await expect(notes).toBeInViewport()
+    await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeInViewport()
+})
+
 test('the list sorts only by a name', async ({ page }) => {
     await openContacts(page)
     await page.getByRole('button', { name: 'Sort contacts', exact: true }).click()

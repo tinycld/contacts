@@ -226,7 +226,7 @@ const contactsOf = async (user: SignedInClient, book: Row) =>
 const tooMany = {
     code: 'rejected',
     reason: 'book_too_large',
-    message: 'This address book has more than 250 contacts. Delete contacts first.',
+    message: 'This address book has more than 250 contacts. Delete contacts permanently first.',
 }
 
 describe('the delete of a large book', () => {

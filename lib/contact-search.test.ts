@@ -81,6 +81,7 @@ test('each start of an email finds the contact', async () => {
     expect(missed).toEqual([])
 })
 
+// The interim for G200: the server does not read one letter as a prefix
 test('the letter after a whole word is the start of a word', async () => {
     expect(await found('alice.j')).toEqual(['Johnson'])
     expect(await found('alice k')).toEqual(['Kramer'])

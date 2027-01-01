@@ -4,7 +4,6 @@ import { and, eq, isNull, not } from '@ferrobase/client/schema'
 import { BasicIndex, createCollection } from '@tanstack/react-db'
 import type { Db } from '@tinycld/core/client/lib/data'
 import schema from '../schema'
-import { MOST_FOUND } from './list-pages'
 import { matchesSearch, type Searchable } from './match-search'
 import type { ServerSearch } from './search-text'
 
@@ -16,7 +15,16 @@ export type Contacts = FerrobaseCollection<typeof schema.contacts>
 /** The most suggestions of a recipient field. */
 export const MOST_SUGGESTIONS = 8
 
-/** The contacts with an email that the server finds for the search, by name. */
+// The most rows that the server gives to one search
+const MOST_ASKED = 1000
+
+/**
+ * The contacts with an email that the server finds for the search, by name.
+ *
+ * Interim for G200: a last term of one letter is not a prefix for the server, so the device reads it. The server cuts
+ * by name before that, so the search asks for the most rows that it can. A match behind the first 1,000 rows of the
+ * other terms is not suggested, and nothing says so. This goes at the pin that has the fix
+ */
 export function searchSuggestions(db: Db, { text, isPrefix }: ServerSearch) {
     const found = createCollection({
         ...ferrobaseSearch({
@@ -39,7 +47,7 @@ export function searchSuggestions(db: Db, { text, isPrefix }: ServerSearch) {
                 { field: 'id', direction: 'asc' },
             ],
             // With a letter for the device, some of the first rows do not have it
-            limit: isPrefix ? MOST_SUGGESTIONS : MOST_FOUND,
+            limit: isPrefix ? MOST_SUGGESTIONS : MOST_ASKED,
         }),
         gcTime: SEARCH_GC_MS,
         autoIndex: 'eager',

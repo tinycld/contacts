@@ -47,7 +47,7 @@ removed for good. They do not come back, and they do not go to Deleted.** You
 cannot delete your default address book.
 
 You cannot delete an address book with more than 250 contacts. Delete contacts
-first. Contacts in **Deleted** also count, until you delete them permanently. A
+permanently first. Contacts in **Deleted** also count, until you delete them permanently. A
 device says only that it cannot delete the book.
 
 To delete a book in TinyCld, choose it in the sidebar, then choose **Delete

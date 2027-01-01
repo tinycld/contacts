@@ -22,6 +22,8 @@ const lettersOf = (word: string) => [...word.normalize('NFD').replace(/\p{M}/gu,
 /**
  * What the server is asked for the typed text. Ferrobase takes a last term of one letter as a whole word. So after
  * another term, that letter is not sent, and `matchesSearch` reads it on the device: then `isPrefix` is false.
+ *
+ * Interim for G200, for the list and for the suggestions. It goes at the pin that has the fix
  */
 export function serverSearchOf(typed: string) {
     const terms = searchTextOf(typed).split(' ')

@@ -80,7 +80,7 @@ hooks.before('contacts/books', 'delete', async ({ record, authority, db }) => {
     if (held.length > MOST_DELETED_WITH_BOOK) {
         throw reject(
             'book_too_large',
-            `This address book has more than ${MOST_DELETED_WITH_BOOK} contacts. Delete contacts first.`
+            `This address book has more than ${MOST_DELETED_WITH_BOOK} contacts. Delete contacts permanently first.`
         )
     }
 })

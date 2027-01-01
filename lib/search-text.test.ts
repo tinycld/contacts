@@ -4,6 +4,7 @@ import { searchTextOf, serverSearchOf } from './search-text'
 const bytes = (text: string) => new TextEncoder().encode(text).length
 
 describe('serverSearchOf', () => {
+    // The interim for G200
     test('one letter after a term stays on the device', () => {
         expect(serverSearchOf('alice.j')).toEqual({ text: 'alice', isPrefix: false })
         expect(serverSearchOf('zoe e\u0301')).toEqual({ text: 'zoe', isPrefix: false })
