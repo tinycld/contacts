@@ -83,7 +83,7 @@ A personal rule sees only the contacts of its user. A rule of the organization s
 | Limit | Gap |
 |---|---|
 | One list can show tens of thousands of contacts, at most about 90,000, and then says that more contacts did not load. Search and filters find the others | None: a limit of the Ferrobase client |
-| With more than 10,000 contacts, a part of the list that did not load does not load with "Try again", and a change of view (for example to Favorites and back) can show "Your contacts did not load." Reload the page; in the native app, close it and open it again | The Ferrobase client; no number yet |
+| With more than 10,000 contacts, a part of the list that did not load does not load with "Try again", and a change of view (for example to Favorites and back) can show "Your contacts did not load." Reload the page; in the native app, close it and open it again | G233 |
 | A label view shows at most 950 contacts and has no pages. The search there finds only those | G196 |
 | The list sorts only by first name or last name. If more than 10,000 contacts have the same value of the name that sorts the list, or none, the list stops at those contacts | G195 |
 | An address book with more than 250 contacts, deleted ones too, cannot be deleted | G199 |

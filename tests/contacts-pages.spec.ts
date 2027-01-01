@@ -135,7 +135,7 @@ test('a next page that the server refuses says so, and the rows stay', async ({ 
     expect(server.reads).toBe(3)
 
     // After "Try again", the rows come back by the loader's read of all 220 rows, not by a page read.
-    // Above 10,000 rows the server refuses that read.
+    // Above 10,000 rows the server refuses that read: G233.
     server.isRefused = false
     await page.getByRole('button', { name: 'Try again', exact: true }).click()
     await wheelToRow(page, last)
