@@ -257,7 +257,7 @@ test('a first load that fails says so, and "Try again" loads the list', async ({
     await expect(rows(page)).toHaveCount(0)
 
     server.isRefused = false
-    await page.getByText('Try again', { exact: true }).click()
+    await page.getByRole('button', { name: 'Try again', exact: true }).click()
     await expect(row(page, first)).toBeVisible()
     await expect(failure).toHaveCount(0)
 })
