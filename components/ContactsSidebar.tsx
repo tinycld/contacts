@@ -18,8 +18,8 @@ import { useState } from 'react'
 import { Pressable } from 'react-native'
 import { useBooks } from '../hooks/use-books'
 import { useContactCounts } from '../hooks/use-contact-counts'
-import { useLabelAssignments } from '../hooks/use-label-assignments'
 import { type ListParams, openList, openNewContact } from '../lib/contacts-href'
+import { countOf } from '../lib/list-pages'
 
 /** The list that the address shows, or null on another page of the package. */
 function useShownList(): ListParams | null {
@@ -61,13 +61,14 @@ function CreateButton({ isVisible }: { isVisible: boolean }) {
 
 function ViewItems() {
     const shown = useShownList()
-    const counts = useContactCounts()
+    const { live, deleted } = useContactCounts()
+    const everyBook = { isFavorite: false, bookId: null }
     return (
         <>
             <SidebarItem
                 label="Contacts"
                 icon={Users}
-                badge={counts.all}
+                badge={countOf(live, everyBook)}
                 isActive={shown !== null && !shown.filter && !shown.label && !shown.book}
                 closesDrawer
                 onPress={() => openList()}
@@ -75,7 +76,7 @@ function ViewItems() {
             <SidebarItem
                 label="Favorites"
                 icon={Star}
-                badge={counts.favorites}
+                badge={countOf(live, { isFavorite: true, bookId: null })}
                 isActive={shown?.filter === 'favorites'}
                 closesDrawer
                 onPress={() => openList({ filter: 'favorites' })}
@@ -83,7 +84,7 @@ function ViewItems() {
             <SidebarItem
                 label="Deleted"
                 icon={Trash2}
-                badge={counts.deleted || undefined}
+                badge={countOf(deleted, everyBook) || undefined}
                 isActive={shown?.filter === 'deleted'}
                 closesDrawer
                 onPress={() => openList({ filter: 'deleted' })}
@@ -119,7 +120,7 @@ function BookItems() {
 function LabelItems() {
     const shown = useShownList()
     const { labels } = useLabels()
-    const { byLabel } = useLabelAssignments()
+    const { byLabel } = useContactCounts()
     const [isManaging, setIsManaging] = useState(false)
     const mutedColor = useThemeColor('muted-foreground')
     const touchTarget = useTouchTarget()
@@ -129,7 +130,7 @@ function LabelItems() {
             key={label.id}
             label={label.name}
             colorDot={label.color}
-            badge={byLabel.get(label.id)?.size}
+            badge={byLabel.get(label.id)}
             isActive={shown?.label === label.id}
             closesDrawer
             onPress={() => openList({ label: label.id })}

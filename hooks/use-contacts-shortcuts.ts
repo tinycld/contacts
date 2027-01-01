@@ -14,10 +14,12 @@ interface Args {
     canWrite: boolean
     /** False in Deleted, where a contact has no page. */
     canOpen: boolean
+    /** Brings the row at this place into view. */
+    showRow: (index: number) => void
 }
 
 /** `j` and `k` move the focus in the list, `Enter` opens the contact, `c` makes one. */
-export function useContactsShortcuts({ contacts, listKey, canWrite, canOpen }: Args) {
+export function useContactsShortcuts({ contacts, listKey, canWrite, canOpen, showRow }: Args) {
     const focus = useContactsUIStore(s => s.focus)
     const setFocus = useContactsUIStore(s => s.setFocus)
     const scopeOwner = useShortcutScope('list')
@@ -29,9 +31,13 @@ export function useContactsShortcuts({ contacts, listKey, canWrite, canOpen }: A
     const shortcuts = useMemo<Shortcut[]>(() => {
         const move = (step: number) => {
             if (last < 0) return
+            // From the store: a fast press can come before the list is drawn again
+            const now = useContactsUIStore.getState().focus
             // The first press goes to the first row
-            const next = index === null ? 0 : Math.max(0, Math.min(index + step, last))
+            const next =
+                now?.listKey === listKey ? Math.max(0, Math.min(now.index + step, last)) : 0
             setFocus({ listKey, index: next })
+            showRow(next)
         }
         const shared = { scope: 'list', group: 'Contacts' } as const
         return [
@@ -68,7 +74,7 @@ export function useContactsShortcuts({ contacts, listKey, canWrite, canOpen }: A
                 run: openNewContact,
             },
         ]
-    }, [index, last, listKey, focusedId, canWrite, canOpen, setFocus])
+    }, [last, listKey, focusedId, canWrite, canOpen, setFocus, showRow])
 
     useRegisterShortcuts(shortcuts, scopeOwner)
 

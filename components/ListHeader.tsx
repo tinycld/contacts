@@ -28,7 +28,7 @@ export function ListHeader({ list }: { list: ContactList }) {
     const isPhone = useBreakpoint() === 'mobile'
     const isFinger = useTouchTarget() !== ''
     const placeholderColor = useThemeColor('field-placeholder')
-    const heading = list.isLoading ? list.title : `${list.title} (${list.contacts.length})`
+    const heading = list.total === undefined ? list.title : `${list.title} (${list.total})`
 
     return (
         <View className="flex-row flex-wrap items-center justify-between gap-2 px-3 py-3 md:px-6">

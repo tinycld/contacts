@@ -1,13 +1,14 @@
+import type { FlashListRef } from '@shopify/flash-list'
 import { useLabels } from '@tinycld/core/client/lib/labels/use-labels'
 import { usePkgAccess } from '@tinycld/core/client/lib/use-pkg-access'
-import { useState } from 'react'
+import { useRef } from 'react'
 import { type ListParams, openList } from '../lib/contacts-href'
-import { filterContacts } from '../lib/filter-contacts'
+import { type ContactScope, countOf } from '../lib/list-pages'
 import { useContactsUIStore } from '../stores/contacts-ui-store'
 import { useBooks } from './use-books'
+import { useContactCounts } from './use-contact-counts'
 import { useContactMutations } from './use-contact-mutations'
-import { isServerSearch, useContactSearch } from './use-contact-search'
-import { useContacts } from './use-contacts'
+import type { Contact, ContactSource } from './use-contacts'
 import { useContactsShortcuts } from './use-contacts-shortcuts'
 import { useLabelAssignments } from './use-label-assignments'
 
@@ -18,57 +19,74 @@ const EMPTY_TEXT = {
     search: 'No contacts match your search.',
 } as const
 
-/** The state of the list page: what the address shows, narrowed by the search field. */
-export function useContactList({ filter, label: labelId, book: bookId }: ListParams) {
-    const [typed, setTyped] = useState('')
-    const view = filter === 'deleted' ? 'deleted' : 'live'
-    const list = useContacts(view)
-    const search = useContactSearch(typed, view)
+/** What the address narrows the list to, without the label. */
+export function scopeOf({ filter, book }: ListParams): ContactScope {
+    return {
+        view: filter === 'deleted' ? 'deleted' : 'live',
+        isFavorite: filter === 'favorites',
+        bookId: book ?? null,
+    }
+}
+
+export interface SearchField {
+    typed: string
+    setTyped: (typed: string) => void
+}
+
+/** The state of the list page: the rows of `source`, and what a person can do with them. */
+export function useContactList(
+    params: ListParams,
+    { typed, setTyped }: SearchField,
+    source: ContactSource
+) {
+    const { filter, label: labelId, book: bookId } = params
+    const scope = scopeOf(params)
     const books = useBooks()
+    const counts = useContactCounts()
     const { labelMap, labelsForIds } = useLabels()
-    const { byContact, byLabel } = useLabelAssignments()
+    const { byContact } = useLabelAssignments()
     const canWrite = usePkgAccess('contacts') === 'full'
     const sortKey = useContactsUIStore(s => `${s.sortField}:${s.sortDirection}`)
     const mutations = useContactMutations()
-
-    const contacts = filterContacts({
-        contacts: list.contacts,
-        view: filter,
-        bookId,
-        labelIds: labelId ? (byLabel.get(labelId) ?? new Set<string>()) : null,
-        letter: isServerSearch(typed) ? '' : typed,
-        foundIds: search.ids,
-    })
+    const listRef = useRef<FlashListRef<Contact>>(null)
 
     const label = labelId ? labelMap.get(labelId) : undefined
     const book = books.find(entry => entry.id === bookId)
     const title = label?.name ?? book?.name ?? titleOfFilter(filter)
+    const total = countOf(scope.view === 'deleted' ? counts.deleted : counts.live, scope)
 
     const focusedId = useContactsShortcuts({
-        contacts,
+        contacts: source.rows,
         listKey: `${filter ?? ''}:${labelId ?? ''}:${bookId ?? ''}:${typed}`,
         canWrite,
-        canOpen: view === 'live',
+        canOpen: scope.view === 'live',
+        showRow: index => {
+            listRef.current
+                ?.scrollToIndex({ index, animated: false, viewPosition: 0.5 })
+                ?.catch(() => {
+                    // The list went away before it reached the row
+                })
+        },
     })
 
     return {
+        ...source,
         typed,
         setTyped,
         title,
-        contacts,
+        /** The number in the heading. Undefined while it is not known. */
+        total: source.isLoading ? undefined : (source.count ?? total),
         canWrite,
         focusedId,
+        listRef,
         /** A change of the order draws the list again from the top. */
         sortKey,
-        isLoading: list.isLoading,
-        isError: list.isError || search.isError,
-        retry: search.isError ? search.retry : list.retry,
         emptyText: emptyTextOf({ typed, filter, labelName: label?.name }),
         /** Only an empty list with nothing that narrows it offers a new contact. */
         isNewOffered: canWrite && !typed && !filter && !labelId,
         labelsOf: (id: string) => labelsForIds(byContact.get(id) ?? []),
         actions: {
-            toggleFavorite: (contact: { id: string; favorite: boolean | null }) =>
+            toggleFavorite: (contact: { id: string; favorite?: boolean | null }) =>
                 mutations.toggleFavorite.mutate({
                     id: contact.id,
                     favorite: Boolean(contact.favorite),

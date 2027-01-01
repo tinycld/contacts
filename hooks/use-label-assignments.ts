@@ -4,7 +4,7 @@ import { useMyLiveQuery } from '@tinycld/core/client/lib/use-my-live-query'
 import coreSchema from '@tinycld/core/schema'
 import { useMemo } from 'react'
 
-/** The labels that the user put on contacts: by contact, and by label. */
+/** The labels that the user put on contacts, by contact. */
 export function useLabelAssignments() {
     const assignments = usePackage('core').collection(coreSchema.label_assignments)
     const { data } = useMyLiveQuery(
@@ -18,11 +18,9 @@ export function useLabelAssignments() {
     )
     return useMemo(() => {
         const byContact = new Map<string, string[]>()
-        const byLabel = new Map<string, Set<string>>()
         for (const { label, record_id } of data ?? []) {
             byContact.set(record_id, [...(byContact.get(record_id) ?? []), label])
-            byLabel.set(label, (byLabel.get(label) ?? new Set()).add(record_id))
         }
-        return { byContact, byLabel }
+        return { byContact }
     }, [data])
 }

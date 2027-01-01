@@ -5,8 +5,10 @@ import {
     LABEL_ASSIGNMENTS,
     LABELS,
     OTHER_CONTACTS,
+    PAGED,
+    pagedName,
     type SeedContact,
-} from './shared/seed-data'
+} from '@tinycld/contacts/shared/seed-data'
 
 const OWNER = 'user@tinycld.org'
 const OTHER = 'collaborator@tinycld.org'
@@ -22,7 +24,43 @@ export default defineSeed(async ctx => {
     if (other === null) return
     await putContacts(ctx, await putBook(ctx, OTHER, other.id), OTHER_CONTACTS)
     if (ctx.env === 'test-lists') await putListCases(ctx, owner, other.id)
+    if (ctx.env === 'test-contacts-pages') await putPagedContacts(ctx)
 })
+
+// For `contacts-pages.spec.ts`
+async function putPagedContacts(ctx: SeedContext) {
+    const { email, label } = PAGED
+    const { id: user } = await ctx.users.create({
+        email,
+        password: 'TestUser1234!',
+        name: 'Paged Person',
+        role: 'member',
+    })
+    const contacts = Array.from({ length: PAGED.count }, (_, index) => {
+        const number = index + 1
+        return {
+            first_name: pagedName(number),
+            last_name: '',
+            email: `paged${number}@example.com`,
+            phone: '',
+            company: '',
+            job_title: '',
+            notes: '',
+            favorite: number === PAGED.favorite,
+            uid: `urn:uuid:00000000-0000-4000-9000-${String(number).padStart(12, '0')}`,
+        }
+    })
+    const ids = await putContacts(ctx, await putBook(ctx, email, user), contacts)
+    const labelId = ctx.id(`label:${label.name}`)
+    await ctx.put('core/labels', { id: labelId, ...label, scope: 'personal', user })
+    await ctx.put('core/label_assignments', {
+        id: ctx.id('assignment:paged'),
+        label: labelId,
+        user,
+        collection: 'contacts/contacts',
+        record_id: ids.get(pagedName(PAGED.labelled)) ?? '',
+    })
+}
 
 // For `contacts-access.spec.ts`: a second book, and a user who only reads
 async function putListCases(ctx: SeedContext, owner: string, reader: string) {

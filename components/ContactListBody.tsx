@@ -4,7 +4,8 @@ import { EmptyState } from '@tinycld/core/client/components/EmptyState'
 import { PageLoading } from '@tinycld/core/client/components/PageLoading'
 import { SwipeableRowProvider } from '@tinycld/core/client/components/SwipeableRow'
 import { useBreakpoint } from '@tinycld/core/client/components/workspace/use-breakpoint'
-import { View } from 'react-native'
+import { Button, ButtonText } from '@tinycld/core/client/ui/button'
+import { Text, View } from 'react-native'
 import type { ContactList } from '../hooks/use-contact-list'
 import { openNewContact } from '../lib/contacts-href'
 import { type SortField, useContactsUIStore } from '../stores/contacts-ui-store'
@@ -26,7 +27,7 @@ export function ContactListBody({ list }: { list: ContactList }) {
         )
     }
     if (list.isLoading) return <PageLoading />
-    if (list.contacts.length === 0) {
+    if (list.rows.length === 0) {
         const action = list.isNewOffered
             ? { label: '+ Add contact', onPress: openNewContact }
             : undefined
@@ -34,10 +35,16 @@ export function ContactListBody({ list }: { list: ContactList }) {
     }
     return (
         <View className="min-h-0 flex-1">
+            <Notice text={list.notice} />
             <TableHead />
             <Rows list={list} />
         </View>
     )
+}
+
+function Notice({ text }: { text: string | null }) {
+    if (text === null) return null
+    return <Text className="px-3 pb-2 text-sm text-muted-foreground md:px-6">{text}</Text>
 }
 
 function TableHead() {
@@ -60,15 +67,22 @@ function TableHead() {
 
 function Rows({ list }: { list: ContactList }) {
     const isPhone = useBreakpoint() === 'mobile'
+    const loadNextPage = () => {
+        if (list.hasMore && !list.isLoadingMore) list.loadMore()
+    }
     return (
         <SwipeableRowProvider>
             <FlashList
+                ref={list.listRef}
                 // A new order of the same rows does not always move the recycled rows. And the list keeps its place, so
                 // a short answer of a search could show only its end. So it mounts again
                 key={`${list.sortKey}:${list.typed}`}
-                data={list.contacts}
+                data={list.rows}
                 keyExtractor={contact => contact.id}
                 contentContainerStyle={{ paddingHorizontal: isPhone ? 12 : 24 }}
+                onEndReached={loadNextPage}
+                onEndReachedThreshold={1}
+                ListFooterComponent={<NextPageFailure list={list} />}
                 renderItem={({ item, index }) => (
                     <ContactRow
                         // A recycled row would keep an open dialog for another contact
@@ -83,5 +97,17 @@ function Rows({ list }: { list: ContactList }) {
                 )}
             />
         </SwipeableRowProvider>
+    )
+}
+
+function NextPageFailure({ list }: { list: ContactList }) {
+    if (!list.isNextFailed) return null
+    return (
+        <View className="flex-row flex-wrap items-center justify-center gap-2 py-3">
+            <Text className="text-sm text-muted-foreground">More contacts did not load.</Text>
+            <Button variant="outline" size="sm" onPress={list.loadMore}>
+                <ButtonText>Try again</ButtonText>
+            </Button>
+        </View>
     )
 }

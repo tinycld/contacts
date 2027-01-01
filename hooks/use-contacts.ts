@@ -1,46 +1,148 @@
 import { usePackage } from '@ferrobase/client/react'
-import { and, eq, isNull, not } from '@tanstack/db'
-import { useLiveQuery } from '@tanstack/react-db'
+import { eq, isNull, not } from '@tanstack/db'
+import { useLiveInfiniteQuery } from '@tanstack/react-db'
+import { useDb } from '@tinycld/core/client/lib/data-context'
 import { log } from '@tinycld/core/client/lib/logger'
+import { useDebouncedValue } from '@tinycld/core/client/lib/use-debounced-value'
+import { useMemo, useState } from 'react'
+import { type ContactScope, MOST_FOUND, MOST_ROWS, noticeOf, PAGE_SIZE } from '../lib/list-pages'
+import { matchesSearch } from '../lib/match-search'
 import { reloadCrashed } from '../lib/reload-crashed'
+import { searchTextOf } from '../lib/search-text'
 import schema from '../schema'
 import { useContactsUIStore } from '../stores/contacts-ui-store'
+import { isServerSearch, searchContacts } from './use-contact-search'
 
-export type ContactView = 'live' | 'deleted'
+const DEBOUNCE_MS = 200
 
 /**
- * All contacts of the user, or all deleted ones, in the chosen order. The rules give only the own ones. The server
- * refuses a list of more than 10,000 rows, and the page then says that it did not load.
+ * The contacts of a view, in the chosen order, in pages. The server filters and orders them. With a search text, the
+ * rows are those that the server finds. The rules give only the own contacts.
  */
-export function useContacts(view: ContactView) {
-    const contacts = usePackage('contacts').collection(schema.contacts)
+export function useContactPages({ view, isFavorite, bookId }: ContactScope, typed: string) {
+    const db = useDb()
+    if (db === null) throw new Error('The contact list needs a DataProvider above it')
+    const all = usePackage('contacts').collection(schema.contacts)
     const sortField = useContactsUIStore(s => s.sortField)
     const sortDirection = useContactsUIStore(s => s.sortDirection)
-    const result = useLiveQuery({
-        queryKey: ['contacts', view, sortField, sortDirection],
-        query: q =>
-            q
-                .from({ contact: contacts })
+
+    const isSearch = isServerSearch(typed)
+    const debounced = useDebouncedValue(typed, DEBOUNCE_MS)
+    const text = isSearch && isServerSearch(debounced) ? searchTextOf(debounced) : ''
+    const source = useMemo(
+        () =>
+            text === ''
+                ? all
+                : searchContacts(
+                      db,
+                      text,
+                      { view, isFavorite, bookId },
+                      { field: sortField, direction: sortDirection }
+                  ),
+        [db, all, text, view, isFavorite, bookId, sortField, sortDirection]
+    )
+
+    const pages = useLiveInfiniteQuery(
+        q => {
+            let query = q
+                .from({ contact: source })
+                .where(({ contact }) => eq(contact.kind, 'individual'))
                 .where(({ contact }) =>
-                    and(
-                        eq(contact.kind, 'individual'),
-                        view === 'deleted'
-                            ? not(isNull(contact.deleted_at))
-                            : isNull(contact.deleted_at)
-                    )
+                    view === 'deleted'
+                        ? not(isNull(contact.deleted_at))
+                        : isNull(contact.deleted_at)
                 )
-                .orderBy(({ contact }) => contact[sortField], sortDirection)
-                .orderBy(({ contact }) => contact.id),
-    })
-    const { data, isLoading, isLoadingError, isCrashed, collection } = result
+            if (isFavorite) query = query.where(({ contact }) => eq(contact.favorite, true))
+            if (bookId !== null) query = query.where(({ contact }) => eq(contact.book, bookId))
+            return (
+                query
+                    .orderBy(({ contact }) => contact[sortField], sortDirection)
+                    .orderBy(({ contact }) => contact.id)
+                    // Not the notes: a row does not show them
+                    .select(({ contact }) => ({
+                        id: contact.id,
+                        full_name: contact.full_name,
+                        email: contact.email,
+                        phone: contact.phone,
+                        company: contact.company,
+                        favorite: contact.favorite,
+                        deleted_at: contact.deleted_at,
+                    }))
+            )
+        },
+        {
+            queryKey: ['contacts', source.id, view, isFavorite, bookId, sortField, sortDirection],
+            // The server sends all results of a search at the start, so a search is one page
+            pageSize: text === '' ? PAGE_SIZE : MOST_FOUND,
+        }
+    )
+
+    // While the search for a new text is on its way, the rows of the text before stay
+    const scopeKey = JSON.stringify([view, isFavorite, bookId, sortField, sortDirection])
+    const answer = text !== '' && pages.isReady ? pages.data : undefined
+    const isAnswerCut = source.size > MOST_FOUND
+    const [last, setLast] = useState<{
+        key: string
+        rows: typeof pages.data
+        isCut: boolean
+    } | null>(null)
+    if (!isSearch && last !== null) setLast(null)
+    else if (answer !== undefined && (last?.rows !== answer || last.isCut !== isAnswerCut)) {
+        setLast({ key: scopeKey, rows: answer, isCut: isAnswerCut })
+    }
+    const found = last?.key === scopeKey ? last : null
+
+    // A page that fails gives no error: the list only stays as long as it was
+    const [asked, setAsked] = useState({ list: pages.collection, pages: 1 })
+    const isNextFailed =
+        asked.list === pages.collection &&
+        asked.pages > pages.pages.length &&
+        !pages.isFetchingNextPage
+
+    // A text of signs alone has no word, so it finds nothing
+    const hasNoWord = isSearch && searchTextOf(typed) === ''
+    const isLetter = typed.trim().length === 1
+    // One letter narrows only a list that is all on the device: a part of a list would lose matches
+    const isAllHere = !pages.isLoading && !pages.hasNextPage
+    const listed = isSearch ? (found?.rows ?? []) : pages.data
+    const rows = rowsOf(listed, { hasNoWord, letter: isLetter && isAllHere ? typed : null })
+    const hasNext = !isSearch && pages.hasNextPage
+    const isListFull = hasNext && listed.length >= MOST_ROWS
+    const isNarrowed = isSearch || (isLetter && isAllHere)
+
     return {
-        contacts: data ?? [],
-        isLoading,
-        isError: isLoadingError || isCrashed,
+        rows,
+        isLoading: isSearch ? !hasNoWord && found === null : pages.isLoading,
+        isError: pages.isLoadingError || pages.isCrashed,
         retry: () => {
-            reloadCrashed(contacts, collection).catch(error => log.error('contacts.list', error))
+            reloadCrashed(source, pages.collection).catch(error =>
+                log.error('contacts.list', error)
+            )
+        },
+        /** The number of rows of a narrowed list. Null when the server counts the view. */
+        count: isNarrowed ? rows.length : null,
+        notice: noticeOf({
+            isSearchCut: isSearch && Boolean(found?.isCut),
+            isListFull,
+            isLetterLeft: isLetter && !isAllHere && !pages.isLoading,
+        }),
+        hasMore: hasNext && !isListFull,
+        isLoadingMore: pages.isFetchingNextPage,
+        isNextFailed,
+        loadMore: () => {
+            setAsked({ list: pages.collection, pages: pages.pages.length + 1 })
+            void pages.fetchNextPage()
         },
     }
 }
 
-export type Contact = ReturnType<typeof useContacts>['contacts'][number]
+function rowsOf<Row extends Parameters<typeof matchesSearch>[0]>(
+    rows: Row[],
+    { hasNoWord, letter }: { hasNoWord: boolean; letter: string | null }
+) {
+    if (hasNoWord) return []
+    return letter === null ? rows : rows.filter(row => matchesSearch(row, letter))
+}
+
+export type ContactSource = ReturnType<typeof useContactPages>
+export type Contact = ContactSource['rows'][number]

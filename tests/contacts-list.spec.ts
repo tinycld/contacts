@@ -62,6 +62,20 @@ test('a search finds a job title', async ({ page }) => {
     await expect(heading(page, 'Contacts (1)')).toBeVisible()
 })
 
+test('a search in a label finds only contacts of the label', async ({ page }) => {
+    await openContacts(page)
+    await clickSidebarItem(page, 'Work')
+    await expect(heading(page, 'Work (6)')).toBeVisible()
+
+    await searchBox(page).fill('product man')
+    await expect(heading(page, 'Work (1)')).toBeVisible()
+    await expect(row(page, 'Alice Johnson')).toBeVisible()
+
+    // Frank is not in the label
+    await searchBox(page).fill('Frank')
+    await expect(page.getByText('No contacts match your search.')).toBeVisible()
+})
+
 test('favorites shows only stars, and a new star comes in', async ({ page, startSecondServer }) => {
     const second = await startSecondServer()
     await openContacts(page, { startAt: second.url })
