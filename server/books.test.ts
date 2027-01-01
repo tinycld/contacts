@@ -342,8 +342,9 @@ describe('the removal of a person', () => {
             name: 'Contacts',
         })
         expect(await server.records.get(BOOKS, String(book.id))).toEqual(bookBefore)
+        expect(contactBefore).toMatchObject({ book: book.id })
         expect(await server.records.get(CONTACTS, contact.id)).toEqual(contactBefore)
-        // A removed person has no session
+        // Not removed: a removed person has no session
         expect((await leaver.fetch('/api/auth/sessions')).status).toBe(200)
         expect(await booksOf(guest)).toEqual([])
         expect(await rows(guest, CONTACTS)).toEqual([])

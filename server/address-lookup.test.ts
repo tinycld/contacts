@@ -106,8 +106,11 @@ afterAll(async () => {
     app?.remove()
 })
 
-async function newMember() {
-    const user = await clients.signIn('member')
+const newMember = () => newPerson('member')
+
+/** A person who has the default book. A guest gets none. */
+async function newPerson(role: 'owner' | 'admin' | 'member') {
+    const user = await clients.signIn(role)
     await settleJobs(server)
     const [book] = await rows(user, 'contacts/books')
     return { ...user, book: String(book?.id) }
@@ -122,8 +125,12 @@ const addOf = (person: SignedInClient & { book: string }, email: string) =>
         email,
     })
 
-async function isKnown({ id, connection }: SignedInClient, email: string) {
-    const key = await connection.call('contacts.probeAsk' as never, { user: id, email } as never)
+/** `asker` starts the job. The job asks for `userId`, who can be a person with no session. */
+async function isKnown({ id, connection }: SignedInClient, email: string, userId = id) {
+    const key = await connection.call(
+        'contacts.probeAsk' as never,
+        { user: userId, email } as never
+    )
     await settleJobs(server)
     const answer = await connection.call('contacts.probeAnswer' as never, key as never)
     return (answer as unknown as { known: boolean | null }).known
@@ -188,13 +195,15 @@ test('not a deleted one', async () => {
     expect(await isKnown(member, 'gone@example.test')).toBe(false)
 })
 
-const refuse = (user: { id: string }) =>
+const setLevel = (user: { id: string }, access: 'none' | 'readonly' | 'full') =>
     server.records.create('core/org_pkg_access', {
         id: newId(),
         user: user.id,
         pkg: 'contacts',
-        access: 'none',
+        access,
     })
+
+const refuse = (user: { id: string }) => setLevel(user, 'none')
 
 // The lookup reads with full authority, so no read rule holds the level back
 test('nothing for a person with the level none', async () => {
@@ -222,4 +231,61 @@ test('a guest with no row is answered, and one with the level none is not', asyn
     expect(await isKnown(guest, 'kept@example.test')).toBe(true)
     await refuse(guest)
     expect(await isKnown(guest, 'kept@example.test')).toBe(false)
+})
+
+test('nothing for a disabled user', async () => {
+    const owner = await newPerson('owner')
+    const member = await newMember()
+    await addOf(member, 'disabled@example.test')
+    expect(await isKnown(owner, 'disabled@example.test', member.id)).toBe(true)
+
+    const answer = await owner.fetch(`/api/auth/admin/users/${member.id}`, {
+        method: 'PATCH',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ disabled: true }),
+    })
+    expect(answer.status).toBe(200)
+    expect(await isKnown(owner, 'disabled@example.test', member.id)).toBe(false)
+})
+
+// With no new owner, the book of a removed person stays with its contacts
+test('nothing for a deleted user', async () => {
+    const owner = await newPerson('owner')
+    const member = await newMember()
+    const { id } = await addOf(member, 'removed@example.test')
+    expect(await isKnown(owner, 'removed@example.test', member.id)).toBe(true)
+
+    const answer = await owner.fetch(`/api/auth/admin/users/${member.id}`, {
+        method: 'DELETE',
+        headers: { 'content-type': 'application/json' },
+        body: '{}',
+    })
+    expect(answer.status).toBe(200)
+    await settleJobs(server)
+    expect(await server.records.get(CONTACTS, String(id))).toMatchObject({ book: member.book })
+    expect(await isKnown(owner, 'removed@example.test', member.id)).toBe(false)
+})
+
+// The server refuses a book of a user that does not exist, so the contact with the address is one of another user
+test('nothing for a user id that does not exist', async () => {
+    const asker = await newMember()
+    await addOf(asker, 'nobody@example.test')
+    expect(await isKnown(asker, 'nobody@example.test')).toBe(true)
+    expect(await isKnown(asker, 'nobody@example.test', newId())).toBe(false)
+})
+
+test.each(['readonly', 'full'] as const)('a member with the level %s is answered', async access => {
+    const member = await newMember()
+    await addOf(member, 'level@example.test')
+    await setLevel(member, access)
+    expect(await isKnown(member, 'level@example.test')).toBe(true)
+})
+
+// No row changes the level of an owner or an admin: see `packageGrantOf` of core
+test.each(['owner', 'admin'] as const)('the %s is answered, with or with no row', async role => {
+    const person = await newPerson(role)
+    await addOf(person, 'boss@example.test')
+    expect(await isKnown(person, 'boss@example.test')).toBe(true)
+    await refuse(person)
+    expect(await isKnown(person, 'boss@example.test')).toBe(true)
 })
