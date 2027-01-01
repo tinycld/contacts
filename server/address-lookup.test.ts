@@ -207,10 +207,10 @@ test('nothing for a person with the level none', async () => {
     expect(await isKnown(member, 'hidden@example.test')).toBe(true)
 })
 
-// A guest can have a book from the offboard of a person, and reads it with no row
+// A person keeps their books when their role becomes guest, and reads them with no row
 test('a guest with no row is answered, and one with the level none is not', async () => {
     const guest = await clients.signIn('guest')
-    const book = { id: newId(), owner: guest.id, name: 'Handed over' }
+    const book = { id: newId(), owner: guest.id, name: 'Kept' }
     await server.records.create('contacts/books', book)
     await server.records.create(CONTACTS, {
         id: newId(),
