@@ -1,5 +1,13 @@
 // Each test writes contacts, so each one has its own server: the specs of a worker share the first one
-import { clickSidebarItem, expect, type TestServer, test } from '@tinycld/core/e2e-helpers'
+import {
+    clickSidebarItem,
+    expect,
+    holdWrites,
+    TEST_USER_EMAIL,
+    type TestServer,
+    test,
+    watchSaves,
+} from '@tinycld/core/e2e-helpers'
 import { heading, openContacts, row, searchBox, sidebar } from './helpers'
 
 type Page = Parameters<typeof openContacts>[0]
@@ -166,33 +174,52 @@ test('a cleared field is stored as null', async ({ page, startSecondServer }) =>
         .toBeNull()
 })
 
-/** Holds each write of the page until `accept`, and counts the answers. Call it before the page loads the app. */
-async function holdWrites(page: Page) {
-    const held: (() => void)[] = []
-    let answers = 0
-    await page.routeWebSocket('**/ws', socket => {
-        const server = socket.connectToServer()
-        server.onMessage(message => {
-            if (JSON.parse(String(message)).t === 'writeResult') answers += 1
-            socket.send(message)
-        })
-        socket.onMessage(message => {
-            if (JSON.parse(String(message)).t !== 'write') server.send(message)
-            else held.push(() => server.send(message))
-        })
+/** The number of contacts with this first name that the server has for the user of the page. */
+async function storedContacts(server: TestServer, firstName: string) {
+    const user = await server.signInAs(TEST_USER_EMAIL)
+    // A read, as the user
+    const answer = await user.fetch('/api/ferrobase/v1/records/query', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ collection: 'contacts/contacts', limit: 1000 }),
     })
-    return {
-        arrived: () => expect.poll(() => held.length).toBe(1),
-        accept: () => held.shift()?.(),
-        answered: (count: number) => expect.poll(() => answers).toBe(count),
-    }
+    const { records } = (await answer.json()) as { records: { first_name: string | null }[] }
+    return records.filter(record => record.first_name === firstName).length
 }
+
+test('a second save after a lost answer makes no second contact', async ({
+    page,
+    startSecondServer,
+}) => {
+    const writes = await holdWrites(page)
+    const server = await startSecondServer()
+    await openOn(page, server)
+    await createContact(page)
+    await expect(heading(page, 'Create Contact')).toBeVisible()
+    await field(page, 'First name').fill('Zelda')
+    await field(page, 'Last name').fill('Newman')
+
+    writes.start()
+    await button(page, 'Create').click()
+    await writes.loseAnswer()
+    await expect(
+        page.getByText('The server did not answer. Your change may be saved').first()
+    ).toBeVisible()
+    writes.stop()
+    await button(page, 'Create').click()
+
+    await expect(heading(page, 'Contacts (20)')).toBeVisible()
+    await searchBox(page).fill('Zelda')
+    await expect(row(page, 'Zelda Newman')).toHaveCount(1)
+    expect(await storedContacts(server, 'Zelda')).toBe(1)
+})
 
 test('Back during the save of a new contact goes back one time only', async ({
     page,
     startSecondServer,
 }) => {
     const writes = await holdWrites(page)
+    const saves = watchSaves(page)
     await openOn(page, await startSecondServer())
     // The form is over a contact, so that a second step back has a page to go to
     await row(page, 'Bob Smith').click()
@@ -201,18 +228,18 @@ test('Back during the save of a new contact goes back one time only', async ({
     // The page of Bob has the same inputs, so wait for the new form
     await expect(heading(page, 'Create Contact')).toBeVisible()
     await field(page, 'First name').fill('Zelda')
+    writes.start()
     await button(page, 'Create').click()
     await writes.arrived()
 
     await button(page, 'Back').click()
     // The page of Bob loads until the write has its answer
     await expect(heading(page, 'Create Contact')).toHaveCount(0)
-    writes.accept()
-    await writes.answered(1)
+    await writes.accept()
+    await expect.poll(() => saves.length).toBe(1)
     // A second write, whose answer comes after all that the first one started
     await button(page, 'Star').click()
-    await writes.arrived()
-    writes.accept()
-    await writes.answered(2)
+    await writes.accept()
+    await expect.poll(() => saves.length).toBe(2)
     await expect(heading(page, 'Bob Smith')).toBeVisible()
 })
