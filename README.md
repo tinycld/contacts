@@ -145,8 +145,6 @@ Every generated UID has the one form `urn:uuid:<UUID v4>`. The app's create form
 
 - Every contact has a UID, whatever path created it.
 - CardDAV `PUT`s that supply their own `UID` (the normal case) are honored verbatim.
-- vCard file imports (`POST /api/contacts/import`) upsert on `UID` within the caller's own book, so re-importing your own export updates rather than duplicates. A card carrying a UID that belongs to *another* user's contact gets a fresh UID and creates a new row — the unique index is global, so honoring it would let whoever imported a card first block everyone else.
-- Google Takeout imports that carry their own UIDs round-trip cleanly: re-importing the same export finds the existing row with a `vcard_uid = {:uid}` filter and skips it instead of creating a duplicate.
 
 A backfill loop in the `_add_vcard_uid` migration assigns UIDs to pre-existing rows. The unique index is partial (`WHERE vcard_uid != ''`) so the migration's two-step backfill (column-add followed by row-update) doesn't violate uniqueness mid-flight.
 
@@ -301,7 +299,7 @@ tinycld contacts import     # upserts on the vCard UID
 
 `add` and `edit` share one field flag set (`cli/fields.go`): `--first`, `--last`, `--email`, `--phone`, `--company`, `--title`, `--notes`, `--favorite`. `--first` is required by `add`; `edit` sends only the flags actually passed, so `--notes ""` clears a field and an unmentioned field is left alone.
 
-`rm` is a soft delete — the round trip is `list --trashed` then `edit --restore`; `--permanent` is the only hard delete, and it confirms first (`--yes` skips the prompt). `import` upserts on the vCard UID, so re-importing updates rather than duplicating. `export` writes vCard to stdout unless `--out` is given; if the target file already exists it asks before overwriting, which `--yes` also skips.
+`rm` is a soft delete — the round trip is `list --trashed` then `edit --restore`; `--permanent` is the only hard delete, and it confirms first (`--yes` skips the prompt). `export` writes vCard to stdout unless `--out` is given; if the target file already exists it asks before overwriting, which `--yes` also skips.
 
 In-app help is `help/command-line.md`. See [the command line tool](https://tinycld.org/docs/command-line-tool) and the [CLI reference](https://tinycld.org/docs/reference/cli-reference).
 

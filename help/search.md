@@ -26,23 +26,23 @@ word: `joh` finds `Johnson`. Type the other words in full.
 
 The results have the order of the list. The best match is not first.
 
-The list shows at most 200 results. If there are more, a message says so. Type
-more to get fewer results. If your words are in too many contacts, the app says
-**Type more to narrow the search.**
+Outside a label view, the list shows at most 200 results. If there are more, a
+message says so. Type more to get fewer results. If your words are in too many
+contacts, the app says **Type more to narrow the search.**
 
 ## Search in a view
 
 - In **Favorites** or an address book, the search looks only there.
 - In **Deleted**, the search finds deleted contacts. In other views, it does not.
-- In a label with more than 950 contacts, the search finds only the contacts that
-  the view has. See [Labels](help://contacts:labels).
+- In a label view, the search looks only in the contacts that the list shows, up
+  to 950. One character is sufficient there. See [Labels](help://contacts:labels).
 
 The search does not look at label names. To see a label, choose it in the sidebar.
 
 ## One character
 
-With one character, a short list that is fully loaded gets shorter. In a long
-list, the app says **Type at least 2 characters to search.**
+Outside a label view, with one character, a short list that is fully loaded gets
+shorter. In a long list, the app says **Type at least 2 characters to search.**
 
 ## See also
 

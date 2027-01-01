@@ -64,8 +64,8 @@ address book**.
 The star and the labels do not sync.
 
 A device can send a photo or more than one email and phone. These stay on the
-device and in the card, but TinyCld does not show them. It shows the first email
-and phone.
+device and in the card, but TinyCld does not show them. It shows the preferred
+email and phone, or else the first.
 
 If you remove a value on a device, TinyCld removes it too.
 

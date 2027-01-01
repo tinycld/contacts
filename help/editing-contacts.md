@@ -18,7 +18,7 @@ A company alone does not change it.
 The star at the top marks the contact as a favorite. It saves at once. The labels
 save at once too. See [Labels](help://contacts:labels).
 
-The app does not change the UID of a contact.
+TinyCld does not change the UID. A device can change it.
 
 ## When the contact changes while it is open
 
@@ -29,8 +29,8 @@ beside the field: **Another person changed this to …**. If you choose **Save**
 your value replaces the other value.
 
 If the contact is deleted, the page says **This contact is not there any more**.
-If you typed text, it stays on the screen. If the contact is deleted for good,
-**Save** says **Another person deleted this. Your changes were not saved.**
+If you typed text, it stays on the screen. **Save** then says **Another person
+deleted this. Your changes were not saved.**
 
 ## To delete a contact
 

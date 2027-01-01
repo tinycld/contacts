@@ -5,8 +5,9 @@ tags: [cli, terminal, automation, script]
 order: 120
 ---
 
-To read or change contacts from a terminal, use `ferrobase remote`. You need the
-`ferrobase` program on your computer. Contacts has no commands of its own.
+To read or change contacts from a terminal, use `ferrobase remote`. Contacts has
+no commands of its own. The commands need the `ferrobase` program of your
+server's version, from your administrator.
 
 ## Sign in
 
@@ -18,12 +19,23 @@ printf '%s\n' "$PASSWORD" | ferrobase remote login --url https://{{server-host}}
 ferrobase remote status
 ```
 
+If your account has two-step verification, give the code of the second factor
+too:
+
+```
+read -rs PASSWORD
+read -r CODE
+printf '%s\n%s\n' "$PASSWORD" "$CODE" | ferrobase remote login --url https://{{server-host}} --email YOUR_EMAIL --password-stdin --mfa-code-stdin
+```
+
 ## List contacts
 
 ```
 ferrobase remote record list contacts/contacts --fields first_name,last_name,email --order first_name --limit 20
 ferrobase remote record list contacts/contacts --all --fields first_name,last_name
 ```
+
+These lists also have groups that a device made, which the app hides.
 
 These lists also have deleted contacts. To leave them out, add
 `--where '{"deleted_at":{"_is_null":true}}'`.

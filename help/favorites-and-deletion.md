@@ -10,7 +10,7 @@ order: 40
 To mark a contact as a favorite, choose its star:
 
 - With a mouse, point to the row and choose **Star**.
-- At phone width, choose the star on the row.
+- At phone width or on a touch screen, choose the star on the row.
 - On the page of the contact, choose the star at the top.
 
 **Favorites** in the sidebar shows only these contacts, with their number.
@@ -18,7 +18,7 @@ To mark a contact as a favorite, choose its star:
 ## To delete a contact
 
 - With a mouse, point to the row and choose **Delete**.
-- At phone width, choose **⋯** on the row, then **Delete**.
+- At phone width or on a touch screen, choose **⋮** on the row, then **Delete**.
 - In the phone app, you can also swipe the row and choose **Delete**.
 
 The app asks first. Choose **Delete** to continue. The contact moves to
@@ -26,13 +26,13 @@ The app asks first. Choose **Delete** to continue. The contact moves to
 devices remove it at their next sync.
 
 Nothing removes a contact from **Deleted** after a time. It stays there until you
-restore it or delete it permanently.
+restore it, delete it permanently or delete its address book.
 
 ## To restore a contact
 
 1. Open **Deleted** in the sidebar.
-2. Point to the row and choose **Restore**. At phone width, choose **⋯**, then
-   **Restore**.
+2. Point to the row and choose **Restore**. At phone width or on a touch screen,
+   choose **⋮**, then **Restore**.
 
 The contact comes back with its labels and its star. Your devices get it at their
 next sync.
@@ -43,8 +43,8 @@ If a device added the same contact again, the app refuses the restore. It says
 ## To delete a contact for good
 
 1. Open **Deleted** in the sidebar.
-2. Point to the row and choose **Delete permanently**. At phone width, choose
-   **⋯**, then **Delete permanently**.
+2. Point to the row and choose **Delete permanently**. At phone width or on a
+   touch screen, choose **⋮**, then **Delete permanently**.
 3. Confirm.
 
 You cannot get the contact back after this.

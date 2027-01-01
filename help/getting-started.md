@@ -38,7 +38,8 @@ See [CardDAV](help://contacts:carddav).
 
 The list sorts by name:
 
-- In a wide window, choose the **Name** column head to reverse the order.
+- In a wide window, choose the **Name** column head to sort by first name.
+  Choose it again to reverse the order.
 - At phone width, choose the sort button, then **First name** or **Last name**.
   Choose the same item again to reverse the order.
 
