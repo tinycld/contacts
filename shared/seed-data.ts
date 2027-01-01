@@ -297,3 +297,43 @@ export const OTHER_CONTACTS: readonly SeedContact[] = [
         uid: uid(102),
     },
 ]
+
+/**
+ * A user of the environment `test-contacts-pages`, with more contacts than one page of the list has. Their first names
+ * sort by their number. One favorite and one labelled contact are on the second page.
+ */
+export const PAGED = {
+    email: 'pages@tinycld.org',
+    count: 220,
+    favorite: 215,
+    labelled: 218,
+    label: { name: 'Far away', color: '#3949ab' },
+} as const
+
+export const pagedName = (number: number) => `Paged${String(number).padStart(3, '0')}`
+
+/**
+ * A user of `test-contacts-pages` with two labels on each of more contacts than the label view shows. No contact name
+ * has a word of a label name.
+ */
+export const CROWDED = {
+    email: 'crowd@tinycld.org',
+    count: 960,
+    label: { name: 'Green team', color: '#43a047' },
+    second: { name: 'Night shift', color: '#3949ab' },
+} as const
+
+/** The contacts of a second book of `user@tinycld.org`, only in the environment `test-lists`. */
+export const FAMILY_CONTACTS: readonly SeedContact[] = [
+    {
+        first_name: 'Yara',
+        last_name: 'Stone',
+        email: 'yara.stone@example.com',
+        phone: '',
+        company: '',
+        job_title: '',
+        favorite: false,
+        notes: '',
+        uid: uid(201),
+    },
+]

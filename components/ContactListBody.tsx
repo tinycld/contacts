@@ -1,0 +1,122 @@
+import { FlashList } from '@shopify/flash-list'
+import { DataTableHeader } from '@tinycld/core/client/components/DataTableHeader'
+import { EmptyState } from '@tinycld/core/client/components/EmptyState'
+import { PageLoading } from '@tinycld/core/client/components/PageLoading'
+import { SwipeableRowProvider } from '@tinycld/core/client/components/SwipeableRow'
+import { useBreakpoint } from '@tinycld/core/client/components/workspace/use-breakpoint'
+import { Button, ButtonText } from '@tinycld/core/client/ui/button'
+import { Text, View } from 'react-native'
+import type { ContactList } from '../hooks/use-contact-list'
+import { openNewContact } from '../lib/contacts-href'
+import type { SortField } from '../lib/sort'
+import { useContactsUIStore } from '../stores/contacts-ui-store'
+import { ContactRow } from './ContactRow'
+
+const COLUMNS: { label: string; flex: number; sortField?: SortField }[] = [
+    { label: 'Name', flex: 2, sortField: 'first_name' },
+    { label: 'Email', flex: 2 },
+    { label: 'Phone', flex: 1 },
+]
+
+export function ContactListBody({ list }: { list: ContactList }) {
+    if (list.isTooWide) return <EmptyState message="Type more to narrow the search." />
+    if (list.isError) {
+        return (
+            <EmptyState
+                message="Your contacts did not load."
+                action={{ label: 'Try again', onPress: list.retry }}
+            />
+        )
+    }
+    if (list.isLoading) return <PageLoading />
+    if (list.rows.length === 0) {
+        const action = list.isNewOffered
+            ? { label: '+ Add contact', onPress: openNewContact }
+            : undefined
+        // A list that is cut says so also when no row of it is shown
+        return (
+            <View className="min-h-0 flex-1">
+                <Notice text={list.notice} />
+                <EmptyState message={list.emptyText} action={action} />
+            </View>
+        )
+    }
+    return (
+        <View className="min-h-0 flex-1">
+            <Notice text={list.notice} />
+            <Notice text={list.labelsNotice} />
+            <TableHead />
+            <Rows list={list} />
+        </View>
+    )
+}
+
+function Notice({ text }: { text: string | null }) {
+    if (text === null) return null
+    return <Text className="px-3 pb-2 text-sm text-muted-foreground md:px-6">{text}</Text>
+}
+
+function TableHead() {
+    const sortField = useContactsUIStore(s => s.sortField)
+    const sortDirection = useContactsUIStore(s => s.sortDirection)
+    const toggleSort = useContactsUIStore(s => s.toggleSort)
+    if (useBreakpoint() === 'mobile') return null
+    return (
+        <View className="px-6">
+            <DataTableHeader
+                columns={COLUMNS}
+                leadingWidth={52}
+                sortField={sortField}
+                sortDirection={sortDirection}
+                onSort={toggleSort}
+            />
+        </View>
+    )
+}
+
+function Rows({ list }: { list: ContactList }) {
+    const isPhone = useBreakpoint() === 'mobile'
+    const loadNextPage = () => {
+        if (list.hasMore && !list.isLoadingMore) list.loadMore()
+    }
+    return (
+        <SwipeableRowProvider>
+            <FlashList
+                ref={list.listRef}
+                // A new order of the same rows does not always move the recycled rows. And the list keeps its place, so
+                // a short answer of a search could show only its end. So it mounts again
+                key={`${list.sortKey}:${list.typed}`}
+                data={list.rows}
+                keyExtractor={contact => contact.id}
+                contentContainerStyle={{ paddingHorizontal: isPhone ? 12 : 24 }}
+                onEndReached={loadNextPage}
+                onEndReachedThreshold={1}
+                ListFooterComponent={<NextPageFailure list={list} />}
+                renderItem={({ item, index }) => (
+                    <ContactRow
+                        // A recycled row would keep an open dialog for another contact
+                        key={item.id}
+                        contact={item}
+                        labels={list.labelsOf(item.id)}
+                        actions={list.actions}
+                        canWrite={list.canWrite}
+                        isFocused={item.id === list.focusedId}
+                        isFirst={index === 0}
+                    />
+                )}
+            />
+        </SwipeableRowProvider>
+    )
+}
+
+function NextPageFailure({ list }: { list: ContactList }) {
+    if (!list.isNextFailed) return null
+    return (
+        <View className="flex-row flex-wrap items-center justify-center gap-2 py-3">
+            <Text className="text-sm text-muted-foreground">More contacts did not load.</Text>
+            <Button variant="outline" size="sm" onPress={list.loadMore}>
+                <ButtonText>Try again</ButtonText>
+            </Button>
+        </View>
+    )
+}

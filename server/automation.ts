@@ -1,8 +1,9 @@
 import { db, hooks, reject, rpc } from 'ferrobase:server'
+// By the name of the package: a relative import would make the file server code, and the app imports it too
+import { displayNameOf } from '@tinycld/contacts/shared/contact-name'
 import { provideAutomation, type TriggerParts } from '@tinycld/core/server/automation/registry'
 import { requirePackageWrite } from '@tinycld/core/server/pkgaccess'
 import type { AutomationDefinitions, FieldRef } from '@tinycld/core/shared/lib/automation/types'
-import { displayNameOf } from '../shared/contact-name'
 import { defaultBookOf } from './books'
 import { shape } from './shape'
 

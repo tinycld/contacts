@@ -1,11 +1,15 @@
 import { defineSeed, type SeedContext } from '@ferrobase/client/seed'
 import {
     CONTACTS,
+    CROWDED,
+    FAMILY_CONTACTS,
     LABEL_ASSIGNMENTS,
     LABELS,
     OTHER_CONTACTS,
+    PAGED,
+    pagedName,
     type SeedContact,
-} from './shared/seed-data'
+} from '@tinycld/contacts/shared/seed-data'
 
 const OWNER = 'user@tinycld.org'
 const OTHER = 'collaborator@tinycld.org'
@@ -20,7 +24,99 @@ export default defineSeed(async ctx => {
     const other = await ctx.users.get(OTHER)
     if (other === null) return
     await putContacts(ctx, await putBook(ctx, OTHER, other.id), OTHER_CONTACTS)
+    if (ctx.env === 'test-lists') await putListCases(ctx, owner, other.id)
+    if (ctx.env === 'test-contacts-pages') {
+        await putPagedContacts(ctx)
+        await putCrowdedLabel(ctx)
+    }
 })
+
+// For `contacts-pages.spec.ts`: a label with more contacts than its view shows
+async function putCrowdedLabel(ctx: SeedContext) {
+    const { email, label, second, count } = CROWDED
+    const { id: user } = await ctx.users.create({
+        email,
+        password: 'TestUser1234!',
+        name: 'Crowded Person',
+        role: 'member',
+    })
+    const book = await putBook(ctx, email, user)
+    const labelId = ctx.id(`label:${label.name}`)
+    await ctx.put('core/labels', { id: labelId, ...label, scope: 'personal', user })
+    const secondId = ctx.id(`label:${second.name}`)
+    await ctx.put('core/labels', { id: secondId, ...second, scope: 'personal', user })
+    for (let number = 1; number <= count; number += 1) {
+        const id = ctx.id(`contact:crowd${number}`)
+        await ctx.put('contacts/contacts', {
+            id,
+            book,
+            first_name: `Crowd${String(number).padStart(3, '0')}`,
+            uid: `urn:uuid:00000000-0000-4000-a000-${String(number).padStart(12, '0')}`,
+        })
+        await ctx.put('core/label_assignments', {
+            id: ctx.id(`assignment:crowd${number}`),
+            label: labelId,
+            user,
+            collection: 'contacts/contacts',
+            record_id: id,
+        })
+        await ctx.put('core/label_assignments', {
+            id: ctx.id(`assignment:second:crowd${number}`),
+            label: secondId,
+            user,
+            collection: 'contacts/contacts',
+            record_id: id,
+        })
+    }
+}
+
+// For `contacts-pages.spec.ts`
+async function putPagedContacts(ctx: SeedContext) {
+    const { email, label } = PAGED
+    const { id: user } = await ctx.users.create({
+        email,
+        password: 'TestUser1234!',
+        name: 'Paged Person',
+        role: 'member',
+    })
+    const contacts = Array.from({ length: PAGED.count }, (_, index) => {
+        const number = index + 1
+        return {
+            first_name: pagedName(number),
+            last_name: '',
+            email: `paged${number}@example.com`,
+            phone: '',
+            company: '',
+            job_title: '',
+            notes: '',
+            favorite: number === PAGED.favorite,
+            uid: `urn:uuid:00000000-0000-4000-9000-${String(number).padStart(12, '0')}`,
+        }
+    })
+    const ids = await putContacts(ctx, await putBook(ctx, email, user), contacts)
+    const labelId = ctx.id(`label:${label.name}`)
+    await ctx.put('core/labels', { id: labelId, ...label, scope: 'personal', user })
+    await ctx.put('core/label_assignments', {
+        id: ctx.id('assignment:paged'),
+        label: labelId,
+        user,
+        collection: 'contacts/contacts',
+        record_id: ids.get(pagedName(PAGED.labelled)) ?? '',
+    })
+}
+
+// For `contacts-access.spec.ts`: a second book, and a user who only reads
+async function putListCases(ctx: SeedContext, owner: string, reader: string) {
+    const book = ctx.id('book:family')
+    await ctx.put('contacts/books', { id: book, owner, name: 'Family' })
+    await putContacts(ctx, book, FAMILY_CONTACTS)
+    await ctx.put('core/org_pkg_access', {
+        id: ctx.id('access:reader'),
+        user: reader,
+        pkg: 'contacts',
+        access: 'readonly',
+    })
+}
 
 async function userOf(ctx: SeedContext, email: string) {
     const user = await ctx.users.get(email)
