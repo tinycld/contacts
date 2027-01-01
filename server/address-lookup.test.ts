@@ -154,6 +154,24 @@ test('the lookup reads more than 100 books', async () => {
     expect(await isKnown(member, 'none@example.test')).toBe(false)
 })
 
+// The lookup reads the books in pages of 1,000, by id
+test('the lookup reads more than 1,000 books', async () => {
+    const member = await newMember()
+    const more = Array.from({ length: 1_000 }, () => newId())
+    for (let start = 0; start < more.length; start += 100) {
+        await Promise.all(
+            more
+                .slice(start, start + 100)
+                .map(id =>
+                    server.records.create('contacts/books', { id, owner: member.id, name: 'More' })
+                )
+        )
+    }
+    const last = String([member.book, ...more].sort().at(-1))
+    await addOf({ ...member, book: last }, 'far@example.test')
+    expect(await isKnown(member, 'far@example.test')).toBe(true)
+})
+
 test('not a deleted one', async () => {
     const member = await newMember()
     const { id } = await addOf(member, 'gone@example.test')

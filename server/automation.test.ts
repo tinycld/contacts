@@ -10,7 +10,7 @@ import {
     testClients,
     update,
 } from '@tinycld/core/server-test-helpers'
-import { afterAll, beforeAll, describe, expect, test } from 'vitest'
+import { afterAll, beforeAll, describe, expect, onTestFinished, test } from 'vitest'
 
 const CONTACTS = 'contacts/contacts'
 /** The fields that a rule sees. */
@@ -99,6 +99,8 @@ const orgRule = (trigger_ref: string, then = notify) => ({
 async function storedOrgRule(trigger_ref: string, then = notify) {
     const rule = orgRule(trigger_ref, then)
     await server.records.create('core/rules', { ...rule, enabled: true })
+    // The tests share the server: the rule goes also after a failed test
+    onTestFinished(() => server.records.delete('core/rules', rule.id))
     return rule.id
 }
 
@@ -134,8 +136,6 @@ describe('a rule of the organization', () => {
             expect(runs).toMatchObject([{ matched: false, run_plan: null, results: [] }])
             expect(runs[0]?.trigger_summary).toEqual({})
         }
-        await server.records.delete('core/rules', added)
-        await server.records.delete('core/rules', changed)
     })
 
     test('one that exists adds no contact', async () => {
