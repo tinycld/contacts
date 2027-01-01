@@ -1,4 +1,10 @@
-import { newId, type Row } from '@ferrobase/client'
+import {
+    type AggregateGroup,
+    type AggregateQuery,
+    newId,
+    type Row,
+    type SubscriptionQuery,
+} from '@ferrobase/client'
 import {
     denied,
     insert,
@@ -14,6 +20,7 @@ import {
     update,
 } from '@tinycld/core/server-test-helpers'
 import { afterAll, beforeAll, describe, expect, test } from 'vitest'
+import schema from '../schema'
 
 const BOOKS = 'contacts/books'
 const CONTACTS = 'contacts/contacts'
@@ -64,41 +71,47 @@ const others = async () => [
     await clients.signIn('admin'),
 ]
 
-/** The rows that a search of the contacts gives to this user. */
-function found({ connection }: SignedInClient, text: string): Promise<Row[]> {
+/** The first rows of a subscription of the contacts of this user. */
+function subscribed({ connection }: SignedInClient, query: SubscriptionQuery): Promise<Row[]> {
     return new Promise((resolve, reject) => {
-        const end = connection.subscribe(
-            CONTACTS,
-            {
-                where: null,
-                search: { text },
-                orderBy: [{ field: 'id', direction: 'asc', nulls: 'last' }],
-                limit: 50,
+        const end = connection.subscribe(CONTACTS, query, {
+            onSnapshot(rows) {
+                resolve(rows)
+                queueMicrotask(() => end())
             },
-            {
-                onSnapshot(rows) {
-                    resolve(rows)
-                    queueMicrotask(() => end())
-                },
-                onDelta() {},
-                onInsert() {},
-                onUpdate() {},
-                onDelete() {},
-                onError: reject,
-            }
-        )
+            onDelta() {},
+            onInsert() {},
+            onUpdate() {},
+            onDelete() {},
+            onError: reject,
+        })
     })
 }
 
-/** How many rows of `address` an aggregate of this user counts. */
-function counted({ connection }: SignedInClient, address: string): Promise<number> {
+/** The rows that a search of the contacts gives to this user. */
+const found = (user: SignedInClient, text: string) =>
+    subscribed(user, {
+        where: null,
+        search: { text },
+        orderBy: [{ field: 'id', direction: 'asc', nulls: 'last' }],
+        limit: 50,
+    })
+
+const COUNT = [{ fn: 'count' as const, as: 'count' }]
+
+/** The groups that an aggregate of this user gives. */
+function aggregated(
+    { connection }: SignedInClient,
+    address: string,
+    query: Pick<AggregateQuery, 'groupBy' | 'measures'>
+): Promise<AggregateGroup[]> {
     return new Promise((resolve, reject) => {
         const end = connection.aggregate(
             address,
-            { where: null, groupBy: [], measures: [{ fn: 'count', as: 'count' }] },
+            { where: null, ...query },
             {
                 onSnapshot(groups) {
-                    resolve(groups.reduce((sum, group) => sum + Number(group.values.count), 0))
+                    resolve(groups)
                     queueMicrotask(() => end())
                 },
                 onChange() {},
@@ -106,6 +119,12 @@ function counted({ connection }: SignedInClient, address: string): Promise<numbe
             }
         )
     })
+}
+
+/** How many rows of `address` an aggregate of this user counts. */
+async function counted(user: SignedInClient, address: string): Promise<number> {
+    const groups = await aggregated(user, address, { groupBy: [], measures: COUNT })
+    return groups.reduce((sum, group) => sum + Number(group.values.count), 0)
 }
 
 const storedIn = async (user: SignedInClient, address: string, id: string) =>
@@ -241,6 +260,49 @@ describe('contacts', () => {
                 ).rejects.toMatchObject(denied)
             }
             expect(await storedIn(user, CONTACTS, contact.id)).toMatchObject({ dav_name: null })
+        }
+    })
+
+    test('no client clears a stored card or a DAV name', async () => {
+        for (const user of [await clients.signIn('member'), owner, admin]) {
+            const book = await insert(user, BOOKS, bookOf(user))
+            const contact = await insert(user, CONTACTS, contactIn(book))
+            const stored = { vcf: CARD, vcf_mark: 'mark', dav_name: 'ada.vcf' }
+            await server.records.update(CONTACTS, contact.id, stored)
+            for (const name of Object.keys(stored)) {
+                for (const value of [null, '']) {
+                    await expect(
+                        update(user, CONTACTS, contact.id, { [name]: value })
+                    ).rejects.toMatchObject(denied)
+                }
+            }
+            expect(await server.records.get(CONTACTS, contact.id)).toMatchObject(stored)
+        }
+    })
+
+    test('no client filters, orders or counts by the stored card', async () => {
+        const { member, contact } = await memberWithContact()
+        await server.records.update(CONTACTS, contact.id, { vcf: CARD, vcf_mark: 'mark' })
+        for (const field of ['vcf', 'vcf_mark']) {
+            await expect(
+                subscribed(member, { where: { eq: [{ field }, { value: 'mark' }] } })
+            ).rejects.toMatchObject({ code: 'invalid_expression' })
+            await expect(
+                subscribed(member, {
+                    where: null,
+                    orderBy: [{ field, direction: 'asc', nulls: 'last' }],
+                    limit: 1,
+                })
+            ).rejects.toMatchObject({ code: 'invalid_order' })
+            await expect(
+                aggregated(member, CONTACTS, { groupBy: [field], measures: COUNT })
+            ).rejects.toMatchObject({ code: 'invalid_aggregate' })
+            await expect(
+                aggregated(member, CONTACTS, {
+                    groupBy: [],
+                    measures: [{ fn: 'max', field, as: 'last' }],
+                })
+            ).rejects.toMatchObject({ code: 'invalid_aggregate' })
         }
     })
 
@@ -414,19 +476,14 @@ describe('the audit log', () => {
     const textsOf = (mark: string, names: readonly string[]) =>
         Object.fromEntries(names.map(name => [name, `${name}-${mark}`]))
 
-    const CLIENT_TEXTS = [
-        'first_name',
-        'last_name',
-        'full_name',
-        'email',
-        'phone',
-        'company',
-        'job_title',
-        'notes',
-        'uid',
-    ]
-    const SERVER_TEXTS = ['dav_name', 'vcf', 'vcf_mark']
-    const BOOK_TEXTS = ['name', 'description']
+    // Each text of the schema is content. So a new text field that `redact` does not name fails this test
+    const textFields = ({ compiled }: { compiled: (typeof schema.contacts)['compiled'] }) =>
+        Object.entries(compiled.fields).filter(([, field]) => field.type === 'text')
+    // A field with a write rule is one that no client writes
+    const CONTACT_TEXTS = textFields(schema.contacts)
+    const CLIENT_TEXTS = CONTACT_TEXTS.filter(([, field]) => !('write' in field)).map(([n]) => n)
+    const SERVER_TEXTS = CONTACT_TEXTS.filter(([, field]) => 'write' in field).map(([n]) => n)
+    const BOOK_TEXTS = textFields(schema.books).map(([name]) => name)
 
     const entriesOf = async (...ids: string[]) =>
         (await rows(owner, 'core/audit_logs')).filter(entry =>

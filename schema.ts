@@ -19,7 +19,8 @@ import {
 const ofServer = { write: () => or() }
 
 // The session kind `server` is each server code that acts as a user: `db.as(user)` of any package, and the DAV sign-in.
-// It does not mean "DAV". So no automation action of this package may set a field with one of these rules.
+// It does not mean "DAV". So no automation action of this package may set a field
+// with one of these rules, or give `vcf` or `vcf_mark`: each read with `db.as(user)` gets them.
 const ofServerSession = () => eq(session.kind, 'server')
 // No client writes the field
 const serverWrites = { write: ofServerSession }
