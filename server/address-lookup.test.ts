@@ -139,6 +139,21 @@ test('not one of another user', async () => {
     expect(await isKnown(other, 'private@example.test')).toBe(true)
 })
 
+// A filter takes at most 100 values
+test('the lookup reads more than 100 books', async () => {
+    const member = await newMember()
+    const books = Array.from({ length: 101 }, () => ({ id: newId(), owner: member.id }))
+    await Promise.all(
+        books.map(book => server.records.create('contacts/books', { ...book, name: 'More' }))
+    )
+    // The first book of the user and the last one are in different groups
+    await addOf(member, 'first@example.test')
+    await addOf({ ...member, book: String(books.at(-1)?.id) }, 'last@example.test')
+    expect(await isKnown(member, 'first@example.test')).toBe(true)
+    expect(await isKnown(member, 'last@example.test')).toBe(true)
+    expect(await isKnown(member, 'none@example.test')).toBe(false)
+})
+
 test('not a deleted one', async () => {
     const member = await newMember()
     const { id } = await addOf(member, 'gone@example.test')

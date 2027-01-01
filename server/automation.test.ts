@@ -18,7 +18,7 @@ const SEEN = ['company', 'email', 'favorite', 'first_name', 'job_title', 'last_n
 
 let server: TestServer
 let clients: ReturnType<typeof testClients>
-let owner: SignedInClient
+let owner: Person
 
 beforeAll(async () => {
     server = await startWithJobs(() => startCoreServer())
@@ -78,6 +78,83 @@ async function runsOf(client: SignedInClient, rule: string) {
 }
 
 const contactsOf = (person: Person) => rows(person, CONTACTS)
+
+const PRIVATE = {
+    code: 'rejected',
+    reason: 'contacts_private',
+    message: 'Contacts are private. Only a personal rule can use them.',
+}
+
+const orgRule = (trigger_ref: string, then = notify) => ({
+    id: newId(),
+    name: 'rule of the organization',
+    scope: 'org',
+    owner: owner.id,
+    trigger_ref,
+    conditions: NO_CONDITIONS,
+    actions: [then],
+})
+
+/** A rule of the organization that is in the database already. A write of server code has no check. */
+async function storedOrgRule(trigger_ref: string, then = notify) {
+    const rule = orgRule(trigger_ref, then)
+    await server.records.create('core/rules', { ...rule, enabled: true })
+    return rule.id
+}
+
+/** A rule of the organization reads each field that a trigger names, so no such rule can use a contact. */
+describe('a rule of the organization', () => {
+    test('nobody saves one with a trigger or the action of contacts', async () => {
+        const add = addContact({ company: 'Engines' })
+        for (const rule of [
+            orgRule('contacts:contact-added'),
+            orgRule('contacts:contact-updated'),
+            orgRule('core:manual', add),
+        ]) {
+            await expect(insert(owner, 'core/rules', rule)).rejects.toMatchObject(PRIVATE)
+        }
+        // Off, it does nothing. Nobody turns it on
+        const off = { ...orgRule('contacts:contact-added'), enabled: false }
+        await insert(owner, 'core/rules', off)
+        await expect(update(owner, 'core/rules', off.id, { enabled: true })).rejects.toMatchObject(
+            PRIVATE
+        )
+    })
+
+    test('one that exists gets no contact of a person', async () => {
+        const member = await newUser('member')
+        const added = await storedOrgRule('contacts:contact-added')
+        const changed = await storedOrgRule('contacts:contact-updated')
+        const { id } = await addOf(member, { last_name: 'Byron', email: 'ada@example.test' })
+        await update(member, CONTACTS, id, { favorite: true })
+        for (const rule of [added, changed]) {
+            const runs = await runsOf(owner, rule)
+            expect(JSON.stringify(runs)).not.toMatch(/Ada|Byron|example\.test/)
+            // The history still says that an event was there. It has no value of the contact
+            expect(runs).toMatchObject([{ matched: false, run_plan: null, results: [] }])
+            expect(runs[0]?.trigger_summary).toEqual({})
+        }
+        await server.records.delete('core/rules', added)
+        await server.records.delete('core/rules', changed)
+    })
+
+    test('one that exists adds no contact', async () => {
+        const rule = await storedOrgRule('core:manual', addContact({ company: 'Engines' }))
+        const before = await contactsOf(owner)
+        await owner.connection.call('core.automationRun' as never, { ruleId: rule } as never)
+        expect(await runsOf(owner, rule)).toMatchObject([
+            {
+                results: [
+                    {
+                        status: 'skipped',
+                        message: 'Contacts are private. Only a personal rule can use them.',
+                    },
+                ],
+            },
+        ])
+        expect(await contactsOf(owner)).toEqual(before)
+    })
+})
 
 describe('the triggers', () => {
     test('a rule of a person starts for the own new contact, and not for one of another person', async () => {

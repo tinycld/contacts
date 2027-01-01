@@ -344,7 +344,14 @@ describe('the name of a book', () => {
     test('a phone cannot give a book an empty name', async () => {
         const member = await newPhone('member')
         // The last two have only characters of no width
-        for (const name of ['', '   ', '\u200B', ' \u200B\u200C\u200D\uFEFF ']) {
+        for (const name of [
+            '',
+            '   ',
+            '\u200B',
+            ' \u200B\u200C\u200D\uFEFF ',
+            '\u2060',
+            '\u00AD',
+        ]) {
             await renameBook(member, bookPath(member), name)
             expect((await server.records.get(BOOKS, member.book))?.name).toBe('Contacts')
             const made = await makeBook(member, newBookPath(member), name)

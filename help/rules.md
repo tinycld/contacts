@@ -33,6 +33,11 @@ values can come from whatever started the rule.
 
 The contact belongs to whoever owns the rule.
 
+## Only personal rules
+
+Contacts are private. Only a personal rule can use the two triggers and the
+action of contacts. A rule of the organization with one of them cannot be saved.
+
 ## The recipe this exists for
 
 **Save everyone who emails you.** When a message arrives, add a contact using

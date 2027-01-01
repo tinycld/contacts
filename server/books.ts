@@ -49,8 +49,8 @@ hooks.after('users', 'create', async ({ record, db }) => {
     })
 })
 
-// `trim` keeps these
-const NO_WIDTH = /[\u200B-\u200D\uFEFF]/g
+// The format characters, such as a space of no width or a soft hyphen. They show nothing, and `trim` keeps most
+const NO_WIDTH = /\p{Cf}/gu
 
 // `required` permits a text of white space, and CardDAV gives an empty text too
 function requireName(name: string) {
