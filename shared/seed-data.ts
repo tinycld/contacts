@@ -326,6 +326,14 @@ export const CROWDED = {
     second: { name: 'Night shift', color: '#3949ab' },
 } as const
 
+/**
+ * The contacts that `user@tinycld.org` has more of in Deleted, only in the environment `test-contacts-deleted`: more than
+ * the screen shows, so that the list uses its rows again.
+ */
+export const GONE = { count: 40 } as const
+
+export const goneName = (number: number) => `Gone${String(number).padStart(2, '0')}`
+
 /** A second book of `user@tinycld.org` that is too large to delete, only in the environment `test-contacts-bigbook`. */
 export const BIG_BOOK = { name: 'Big book', count: 251 } as const
 
