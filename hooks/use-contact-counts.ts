@@ -29,7 +29,7 @@ function countContacts({ connection, closed, userId }: Db) {
             measures: [{ fn: 'count', as: 'contacts' }],
         })
     )
-    // An aggregate reads one collection, so a label also counts its deleted contacts
+    // An aggregate reads one collection, so a label also counts its deleted contacts (G197)
     const labels = createCollection(
         ferrobaseAggregate({
             connection,

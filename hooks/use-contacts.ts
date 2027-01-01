@@ -65,7 +65,7 @@ export function useContactPages({ view, isFavorite, bookId }: ContactScope, type
                 query
                     .orderBy(({ contact }) => contact[sortField], sortDirection)
                     .orderBy(({ contact }) => contact.id)
-                    // A row does not show the job title and the notes, but one letter searches them
+                    // A row does not show the job title and the notes, but one letter searches them, so each row has them (G122)
                     .select(({ contact }) => ({
                         id: contact.id,
                         full_name: contact.full_name,
