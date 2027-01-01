@@ -36,25 +36,30 @@ function NewContactForm() {
         </View>
     )
     return (
-        <KeyboardScrollView className="bg-background" contentContainerClassName="p-5">
+        <View className="flex-1 bg-background">
             <DocumentTitle pkg="Contacts" title="New contact" />
-            <PageHeader onBack={form.goBack} title={title}>
-                <ShortcutButton
-                    label={form.isSaving ? 'Creating...' : 'Create'}
-                    shortcut={SAVE_SHORTCUT}
-                    scopeOwner={scopeOwner}
-                    onPress={form.onSave}
-                    isDisabled={form.isSaving}
-                    size="sm"
-                    serverAction
+            {/* Outside the scroll view, as in the form editor of core: Create stays in view above a keyboard */}
+            <View className="px-5 pt-5">
+                <PageHeader onBack={form.goBack} title={title}>
+                    <ShortcutButton
+                        label={form.isSaving ? 'Creating...' : 'Create'}
+                        shortcut={SAVE_SHORTCUT}
+                        scopeOwner={scopeOwner}
+                        onPress={form.onSave}
+                        isDisabled={form.isSaving}
+                        size="sm"
+                        serverAction
+                    />
+                </PageHeader>
+            </View>
+            <KeyboardScrollView className="flex-1" contentContainerClassName="px-5 pb-5">
+                <ContactForm
+                    control={form.control}
+                    isSubmitted={form.isSubmitted}
+                    onNameChange={form.onNameChange}
+                    isEditable
                 />
-            </PageHeader>
-            <ContactForm
-                control={form.control}
-                isSubmitted={form.isSubmitted}
-                onNameChange={form.onNameChange}
-                isEditable
-            />
-        </KeyboardScrollView>
+            </KeyboardScrollView>
+        </View>
     )
 }
