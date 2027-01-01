@@ -230,7 +230,10 @@ test.describe('with a finger in a wide window', () => {
         // The menu does not take its row with it
         await rows(page).nth(5).hover()
         await page.mouse.wheel(0, 300)
-        await expect(alice).not.toBeInViewport()
         await expect(edit(page)).toHaveCount(0)
+        // The popover gives the focus back in a frame that it asks for at its close, so this frame is later
+        await page.evaluate(() => new Promise(requestAnimationFrame))
+        // A focus on the button of the first row would take the list back to it
+        await expect(alice).not.toBeInViewport()
     })
 })
