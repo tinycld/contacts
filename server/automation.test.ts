@@ -79,80 +79,87 @@ async function runsOf(client: SignedInClient, rule: string) {
 
 const contactsOf = (person: Person) => rows(person, CONTACTS)
 
-const PRIVATE = {
-    code: 'rejected',
-    reason: 'contacts_private',
-    message: 'Contacts are private. Only a personal rule can use them.',
-}
-
-const orgRule = (trigger_ref: string, then = notify) => ({
+const orgRule = (author: SignedInClient, trigger_ref: string) => ({
     id: newId(),
     name: 'rule of the organization',
     scope: 'org',
-    owner: owner.id,
+    owner: author.id,
     trigger_ref,
     conditions: NO_CONDITIONS,
-    actions: [then],
+    actions: [notify],
 })
 
-/** A rule of the organization that is in the database already. A write of server code has no check. */
-async function storedOrgRule(trigger_ref: string, then = notify) {
-    const rule = orgRule(trigger_ref, then)
-    await server.records.create('core/rules', { ...rule, enabled: true })
-    // The tests share the server: the rule goes also after a failed test
+/** Saves a rule of the organization. The tests share the server, so the rule goes after its test. */
+async function makeOrgRule(author: SignedInClient, trigger: string, values: Row = {}) {
+    const rule = { ...orgRule(author, `contacts:${trigger}`), ...values }
+    await insert(author, 'core/rules', rule)
     onTestFinished(() => server.records.delete('core/rules', rule.id))
     return rule.id
 }
 
-/** A rule of the organization reads each field that a trigger names, so no such rule can use a contact. */
+/** A rule of the organization sees the contacts of each person, and its run history shows them. */
 describe('a rule of the organization', () => {
-    test('nobody saves one with a trigger or the action of contacts', async () => {
-        const add = addContact({ company: 'Engines' })
-        for (const rule of [
-            orgRule('contacts:contact-added'),
-            orgRule('contacts:contact-updated'),
-            orgRule('core:manual', add),
-        ]) {
-            await expect(insert(owner, 'core/rules', rule)).rejects.toMatchObject(PRIVATE)
-        }
-        // Off, it does nothing. Nobody turns it on
-        const off = { ...orgRule('contacts:contact-added'), enabled: false }
-        await insert(owner, 'core/rules', off)
-        await expect(update(owner, 'core/rules', off.id, { enabled: true })).rejects.toMatchObject(
-            PRIVATE
-        )
-    })
-
-    test('one that exists gets no contact of a person', async () => {
+    test('it starts for the new contact and the changed contact of each person', async () => {
+        const added = await makeOrgRule(owner, 'contact-added')
+        const changed = await makeOrgRule(owner, 'contact-updated')
         const member = await newUser('member')
-        const added = await storedOrgRule('contacts:contact-added')
-        const changed = await storedOrgRule('contacts:contact-updated')
         const { id } = await addOf(member, { last_name: 'Byron', email: 'ada@example.test' })
         await update(member, CONTACTS, id, { favorite: true })
         for (const rule of [added, changed]) {
             const runs = await runsOf(owner, rule)
-            expect(JSON.stringify(runs)).not.toMatch(/Ada|Byron|example\.test/)
-            // The history still says that an event was there. It has no value of the contact
-            expect(runs).toMatchObject([{ matched: false, run_plan: null, results: [] }])
-            expect(runs[0]?.trigger_summary).toEqual({})
+            expect(runs).toMatchObject([
+                {
+                    record_id: id,
+                    matched: true,
+                    results: [{ ref: 'core:notify', status: 'ok' }],
+                    trigger_summary: {
+                        first_name: 'Ada',
+                        last_name: 'Byron',
+                        email: 'ada@example.test',
+                    },
+                },
+            ])
+            expect(Object.keys(runs[0]?.trigger_summary ?? {}).sort()).toEqual(SEEN)
         }
     })
 
-    test('one that exists adds no contact', async () => {
-        const rule = await storedOrgRule('core:manual', addContact({ company: 'Engines' }))
-        const before = await contactsOf(owner)
-        await owner.connection.call('core.automationRun' as never, { ruleId: rule } as never)
-        expect(await runsOf(owner, rule)).toMatchObject([
-            {
-                results: [
-                    {
-                        status: 'skipped',
-                        message: 'Contacts are private. Only a personal rule can use them.',
-                    },
-                ],
-            },
+    test('a member cannot make one', async () => {
+        const member = await newUser('member')
+        const rule = orgRule(member, 'contacts:contact-added')
+        await expect(insert(member, 'core/rules', rule)).rejects.toMatchObject({
+            code: 'rule_denied',
+        })
+    })
+
+    test('a member cannot read its runs, also of the own contact', async () => {
+        const rule = await makeOrgRule(owner, 'contact-added')
+        const member = await newUser('member')
+        const other = await newUser('member')
+        await addOf(member)
+        expect(await runsOf(owner, rule)).toHaveLength(1)
+        expect(await runsOf(member, rule)).toEqual([])
+        expect(await runsOf(other, rule)).toEqual([])
+    })
+
+    test('the action adds the contact to the default book of the owner of the rule', async () => {
+        const isAda = { field: 'first_name', op: 'equals', value: 'Ada' }
+        const rule = await makeOrgRule(owner, 'contact-added', {
+            // Only for the first contact: the copy starts no second copy
+            conditions: { match: 'all', groups: [{ match: 'all', conditions: [isAda] }] },
+            actions: [addContact({ first_name: 'Copy of {{first_name}}' })],
+        })
+        const member = await newUser('member')
+        const before = (await contactsOf(owner)).map(row => row.id)
+        const { id } = await addOf(member)
+        const runs = await runsOf(owner, rule)
+        expect(runs.find(run => run.record_id === id)).toMatchObject({
+            results: [{ status: 'ok' }],
+        })
+        const added = (await contactsOf(owner)).filter(row => !before.includes(row.id))
+        expect(added).toEqual([
+            expect.objectContaining({ book: owner.book, first_name: 'Copy of Ada' }),
         ])
-        expect(await contactsOf(owner)).toEqual(before)
+        expect(await contactsOf(member)).toHaveLength(1)
     })
 })
 
@@ -162,6 +169,7 @@ describe('the triggers', () => {
         const other = await newUser('member')
         const rule = await makeRule(member, 'contact-added')
         await addOf(other)
+        await addOf(owner)
         expect(await runsOf(member, rule)).toEqual([])
         const { id } = await addOf(member, { last_name: 'Byron', notes: 'private' })
         const runs = await runsOf(member, rule)
@@ -170,6 +178,30 @@ describe('the triggers', () => {
         ])
         // No note, and nothing of the card
         expect(Object.keys(runs[0]?.trigger_summary ?? {}).sort()).toEqual(SEEN)
+    })
+
+    test('a person cannot read the runs of a rule of another person', async () => {
+        const member = await newUser('member')
+        const other = await newUser('member')
+        const rule = await makeRule(member, 'contact-added')
+        await addOf(member)
+        expect(await runsOf(member, rule)).toHaveLength(1)
+        expect(await runsOf(other, rule)).toEqual([])
+        expect(await runsOf(owner, rule)).toEqual([])
+    })
+
+    // A guest has no access to contacts, and core gives a guest no rule
+    test('a guest has no book and cannot make a rule', async () => {
+        const guest = await clients.signIn('guest')
+        await settleJobs(server)
+        expect(await rows(guest, 'contacts/books')).toEqual([])
+        const rule = {
+            ...orgRule(guest, 'contacts:contact-added'),
+            scope: 'personal',
+        }
+        await expect(insert(guest, 'core/rules', rule)).rejects.toMatchObject({
+            code: 'rule_denied',
+        })
     })
 
     test('a group and a deleted contact start no rule', async () => {

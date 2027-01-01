@@ -1,9 +1,5 @@
 import { db, hooks, reject, rpc } from 'ferrobase:server'
-import {
-    provideAutomation,
-    provideRuleCheck,
-    type TriggerParts,
-} from '@tinycld/core/server/automation/registry'
+import { provideAutomation, type TriggerParts } from '@tinycld/core/server/automation/registry'
 import { requirePackageWrite } from '@tinycld/core/server/pkgaccess'
 import type { AutomationDefinitions, FieldRef } from '@tinycld/core/shared/lib/automation/types'
 import { displayNameOf } from '../shared/contact-name'
@@ -70,22 +66,6 @@ const definitions: AutomationDefinitions = {
 
 const textOf = (value: unknown) => (typeof value === 'string' ? value : null)
 
-// Contacts are private. A rule of the organization is of an owner or an admin, and it reads each field that a trigger
-// names, also of a contact of another person. So only a personal rule uses this package
-const PRIVATE = 'Contacts are private. Only a personal rule can use them.'
-
-const isOfContacts = (ref: unknown) => typeof ref === 'string' && ref.startsWith('contacts:')
-
-const refusal = (field: string) => reject('contacts_private', PRIVATE, { field })
-
-// For each write of a person that leaves a rule on
-provideRuleCheck(rule => {
-    if (rule.scope === 'personal') return
-    if (isOfContacts(rule.trigger_ref)) throw refusal('trigger_ref')
-    const actions = (Array.isArray(rule.actions) ? rule.actions : []) as { ref?: unknown }[]
-    if (actions.some(action => isOfContacts(action.ref))) throw refusal('actions')
-})
-
 // A contact has no field for a user: it belongs to the owner of its book
 const contactEvents: TriggerParts = {
     ownerFields: ['book'],
@@ -95,12 +75,6 @@ const contactEvents: TriggerParts = {
         return book === null ? [] : [book.owner]
     },
     accepts: record => record.kind === 'individual' && (record.deleted_at ?? null) === null,
-    // For a rule of the organization that no check saw, such as one of server code. It is the only function of a
-    // trigger that knows the scope (`ownerId` is null), and its error ends the run with no value and no action
-    fields({ ownerId }) {
-        if (ownerId === null) throw new Error(PRIVATE)
-        return []
-    },
 }
 
 provideAutomation('contacts', definitions, {
@@ -109,8 +83,9 @@ provideAutomation('contacts', definitions, {
     triggers: { 'contact-added': contactEvents, 'contact-updated': contactEvents },
     actions: {
         'add-contact': {
-            async run({ rule, params, owner, write, skip }) {
-                if (rule.scope !== 'personal') return skip(PRIVATE)
+            // `owner` is the owner of the rule, also in a rule of the organization: the contact goes into the book of
+            // this person
+            async run({ params, owner, write, skip }) {
                 const { first_name = '', last_name = '', email = '', company = '' } = params
                 if ([first_name, last_name, company].every(name => name.trim() === '')) {
                     return skip('The contact has no name.')

@@ -31,12 +31,18 @@ The action **Add a contact** creates a contact with the first name, last name,
 email, and company you specify. Each of those accepts a placeholder, so the
 values can come from whatever started the rule.
 
-The contact belongs to whoever owns the rule.
+The contact goes into the default address book of the person that the rule runs
+as. For a personal rule, that is you. For a rule of the organization, that is the
+person after **Runs as** in the list of rules.
 
-## Only personal rules
+## Who sees your contacts in a rule
 
-Contacts are private. Only a personal rule can use the two triggers and the
-action of contacts. A rule of the organization with one of them cannot be saved.
+A **personal rule** sees only your own contacts.
+
+A **rule of the organization** sees the contacts of all people. Only an owner or
+an admin can make one. Its run history shows values of these contacts to each
+owner and admin, also of contacts that they cannot open in Contacts. Before you
+save such a rule, make sure that this is what you want.
 
 ## The recipe this exists for
 
