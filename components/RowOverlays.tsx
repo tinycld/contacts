@@ -1,5 +1,3 @@
-import { useBreakpoint } from '@tinycld/core/client/components/workspace/use-breakpoint'
-import { useTouchTarget } from '@tinycld/core/client/lib/use-touch-target'
 import { ConfirmDialog } from '@tinycld/core/client/ui/ConfirmDialog'
 import { Menu } from '@tinycld/core/client/ui/menu'
 import { Edit3, RotateCcw, Star, Trash2 } from 'lucide-react-native'
@@ -12,22 +10,17 @@ interface RowMenuProps {
     target: MenuTarget | null
     contact: Contact | undefined
     actions: RowActions
-    canWrite: boolean
     onClose: () => void
 }
 
 /** The menu of the row whose button was pressed. */
-export function RowMenu({ target, contact, actions, canWrite, onClose }: RowMenuProps) {
-    const isPhone = useBreakpoint() === 'mobile'
-    const isFinger = useTouchTarget() !== ''
+export function RowMenu({ target, contact, actions, onClose }: RowMenuProps) {
     if (!target || !contact) return null
     const controls = controlsOf(contact, actions)
-    // The rows have no menu button without these, so the menu closes too
-    const hasMenu = canWrite && (isPhone || isFinger)
     return (
         <Menu
             anchor={target.anchor}
-            isOpen={target.isOpen && hasMenu}
+            isOpen={target.isOpen}
             onOpenChange={isOpen => {
                 if (!isOpen) onClose()
             }}

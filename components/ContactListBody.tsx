@@ -105,6 +105,7 @@ function Rows({ list }: { list: ContactList }) {
                 data={list.rows}
                 keyExtractor={contact => contact.id}
                 contentContainerStyle={{ paddingHorizontal: isPhone ? 12 : 24 }}
+                onScroll={overlays.onListScroll}
                 onEndReached={loadNextPage}
                 onEndReachedThreshold={1}
                 onViewableItemsChanged={showShown}
@@ -121,7 +122,7 @@ function Rows({ list }: { list: ContactList }) {
                     />
                 )}
             />
-            <RowMenu {...overlays.menu} actions={overlays.actions} canWrite={list.canWrite} />
+            <RowMenu {...overlays.menu} actions={overlays.actions} />
             <RowConfirm
                 {...overlays.confirm}
                 onDelete={list.actions.softDelete}
