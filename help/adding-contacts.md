@@ -1,39 +1,39 @@
 ---
 title: Adding a contact
-summary: Creating a new contact record
+summary: Create a new contact
 tags: [new, create, add]
 order: 20
 ---
 
 ## To add a contact
 
-Click **+ Create contact** in the sidebar (or press **c** anywhere in the Contacts list). The new-contact form opens.
+1. Choose **+ Create contact** in the sidebar, or press `c` in the contact list.
+2. Fill in a first name, a last name or a company.
+3. Fill in the other fields that you want.
+4. Choose **Create**, or press ⌘↵.
 
-Fill in at least a first name, a last name or a company:
+The app then goes back to the page before. The new contact is in your default
+address book.
 
-- **First name** — the cursor lands here automatically.
-- **Last name** — optional.
-- **Company** — the organization the person works for. Optional.
-- **Job title** — their role at the company. Optional.
-- **Email** — one address.
-- **Phone** — one number.
-- **Notes** — a rich-text field for free-form info. Markdown-like formatting works.
+## Fields
 
-Click **Create**, or press **⌘↵**, to commit. The contact appears in your list immediately and propagates to any CardDAV clients connected to your address book within seconds.
+- **First name**
+- **Last name**
+- **Company**
+- **Job title**
+- **Email**: one address. The app saves it in lower case.
+- **Phone**: one number.
+- **Notes**: plain text.
 
-To mark a contact as a favorite, tap the **star** on its row or on the contact's detail view — see [Favorites and deletion](help://contacts:favorites-and-deletion).
+The form holds one email and one phone. A device can keep more of them. See
+[CardDAV](help://contacts:carddav).
 
-## One value per field
+To mark a contact as a favorite, save it first. Then choose its star. See
+[Favorites and deletion](help://contacts:favorites-and-deletion).
 
-The form holds one email and one phone per contact. If you need multiple, the CardDAV side does support multiple `EMAIL` and `TEL` entries on a vCard — clients like Apple Contacts that store multiple values will see only the first one when written into TinyCld, and TinyCld writes back just one.
+## If you cannot add a contact
 
-## What the server does behind the scenes
-
-When you save:
-
-- A `vcard_uid` of the form `urn:uuid:<v4>` is auto-generated if you didn't provide one. This is the stable identity used by CardDAV and by [Google Takeout import](help://contacts:importing) for deduplication.
-- The contact is added to the search index so [search](help://contacts:search) finds it immediately.
-- An audit-log entry is written so admins can see contact creation/modification activity.
+With read-only access to Contacts, you can read contacts but cannot add one.
 
 ## See also
 
