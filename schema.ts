@@ -75,7 +75,8 @@ const contacts = collection({
     fields: contactFields,
     indexes: [
         { fields: ['book', 'dav_name'], unique: true },
-        { fields: ['book', 'uid'], unique: true },
+        // Not unique: a deleted contact keeps its UID. `server/names.ts` holds one UID for the live rows of a book
+        { fields: ['book', 'uid'] },
         { fields: ['book', 'email'] },
     ],
     search: {

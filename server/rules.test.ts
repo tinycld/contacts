@@ -13,7 +13,6 @@ import {
     type SignedInClient,
     startCoreServer,
     type TestServer,
-    taken,
     testClients,
     unseen,
     untilPasses,
@@ -26,6 +25,7 @@ const BOOKS = 'contacts/books'
 const CONTACTS = 'contacts/contacts'
 const CARD = 'BEGIN:VCARD\r\nVERSION:4.0\r\nFN:Not Mine\r\nEND:VCARD\r\n'
 
+const uidTaken = { code: 'rejected', reason: 'uid_taken' }
 const readOnly = { code: 'rejected', reason: 'package_read_only' }
 const noAccess = { code: 'rejected', reason: 'package_no_access' }
 
@@ -347,16 +347,39 @@ describe('contacts', () => {
     test('one UID is there one time in a book, and can be in two books', async () => {
         const { member, book, contact } = await memberWithContact()
         const copy = { ...contactIn(book), uid: contact.uid }
-        await expect(insert(member, CONTACTS, copy)).rejects.toMatchObject(taken)
+        await expect(insert(member, CONTACTS, copy)).rejects.toMatchObject(uidTaken)
         // Two contacts of one book with no DAV name: the unique index on it permits this
         await insert(member, CONTACTS, contactIn(book))
         const second = await insert(member, BOOKS, bookOf(member))
         await insert(member, CONTACTS, { ...copy, book: second.id })
         expect(await storedIn(member, CONTACTS, copy.id)).toMatchObject({ uid: contact.uid })
+        // Also not by a move into the first book
+        await expect(update(member, CONTACTS, copy.id, { book: book.id })).rejects.toMatchObject(
+            uidTaken
+        )
+    })
+
+    test('no client changes the UID of a contact', async () => {
+        const { member, contact } = await memberWithContact()
+        await expect(
+            update(member, CONTACTS, contact.id, { uid: 'changed-by-web' })
+        ).rejects.toMatchObject({ code: 'rejected', reason: 'uid_fixed' })
+        expect(await storedIn(member, CONTACTS, contact.id)).toMatchObject({ uid: contact.uid })
     })
 })
 
 describe('books', () => {
+    test('a book needs a name that is not blank', async () => {
+        const member = await clients.signIn('member')
+        const book = await insert(member, BOOKS, bookOf(member))
+        const blank = { code: 'rejected', reason: 'name_required' }
+        await expect(
+            insert(member, BOOKS, { ...bookOf(member), name: '   ' })
+        ).rejects.toMatchObject(blank)
+        await expect(update(member, BOOKS, book.id, { name: ' \t' })).rejects.toMatchObject(blank)
+        expect(await storedIn(member, BOOKS, book.id)).toMatchObject({ name: book.name })
+    })
+
     test('no other user reads, changes, deletes or takes a book', async () => {
         const { member, book } = await memberWithContact()
         for (const other of await others()) {
@@ -514,7 +537,9 @@ describe('the audit log', () => {
         const bookTexts = textsOf('book-made', BOOK_TEXTS)
         const newBookTexts = textsOf('book-changed', BOOK_TEXTS)
         const texts = textsOf('made', CLIENT_TEXTS)
-        const newTexts = textsOf('changed', CLIENT_TEXTS)
+        // A client cannot change the UID
+        const changeable = CLIENT_TEXTS.filter(name => name !== 'uid')
+        const newTexts = textsOf('changed', changeable)
         const serverTexts = textsOf('server', SERVER_TEXTS)
         const all = [bookTexts, newBookTexts, texts, newTexts, serverTexts]
 
@@ -546,7 +571,7 @@ describe('the audit log', () => {
         )
         const redacted = { before: '[redacted]', after: '[redacted]', redacted: true }
         expect(updated?.changes).toMatchObject({
-            ...Object.fromEntries(CLIENT_TEXTS.map(name => [name, redacted])),
+            ...Object.fromEntries(changeable.map(name => [name, redacted])),
             favorite: { before: false, after: true },
         })
     })

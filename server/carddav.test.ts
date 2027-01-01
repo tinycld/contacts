@@ -41,18 +41,23 @@ afterAll(async () => {
     await server?.stop()
 })
 
-async function newPhone(role: 'owner' | 'member'): Promise<Phone> {
-    const user = await clients.signIn(role)
-    await settleJobs(server)
+/** The `authorization` header of a new app password of `user` for `scope`. */
+async function appPassword(user: SignedInClient, scope: 'dav' | 'mail') {
     const made = await user.fetch('/api/auth/app-passwords', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ name: 'Phone', scopes: ['dav'] }),
+        body: JSON.stringify({ name: 'Phone', scopes: [scope] }),
     })
     expect(made.status).toBeLessThan(300)
     const { password } = (await made.json()) as { password: string }
     const email = String((await server.records.get('users', user.id))?.email)
-    const basic = `Basic ${Buffer.from(`${email}:${password}`).toString('base64')}`
+    return `Basic ${Buffer.from(`${email}:${password}`).toString('base64')}`
+}
+
+async function newPhone(role: 'owner' | 'member'): Promise<Phone> {
+    const user = await clients.signIn(role)
+    await settleJobs(server)
+    const basic = await appPassword(user, 'dav')
     const book = (await rows(user, BOOKS)).find(row => row.default_for === user.id)
     if (book === undefined) throw new Error(`${user.id} has no default book`)
     return { ...user, basic, book: String(book.id) }
@@ -109,6 +114,43 @@ async function fromPhone(phone: Phone, card = adaCard) {
     if (row === undefined) throw new Error(`no contact has the UID ${uid}`)
     return { uid, path, row, id: String(row.id), etag: answer.etag }
 }
+
+const xml = (phone: Phone, method: string, path: string, body: string) =>
+    dav(phone, method, path, { headers: { 'content-type': 'application/xml' }, body })
+
+const NS = 'xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:carddav"'
+
+const renameBook = (phone: Phone, path: string, name: string) =>
+    xml(
+        phone,
+        'PROPPATCH',
+        path,
+        `<D:propertyupdate ${NS}><D:set><D:prop><D:displayname>${name}</D:displayname></D:prop></D:set></D:propertyupdate>`
+    )
+
+const newBookPath = (phone: Phone) => `${homeOf(phone)}contacts/${newId()}/`
+
+const makeBook = (phone: Phone, path: string, name: string) =>
+    xml(
+        phone,
+        'MKCOL',
+        path,
+        `<D:mkcol ${NS}><D:set><D:prop><D:resourcetype><D:collection/><C:addressbook/></D:resourcetype><D:displayname>${name}</D:displayname></D:prop></D:set></D:mkcol>`
+    )
+
+const multiget = (phone: Phone, path: string, href: string) =>
+    xml(
+        phone,
+        'REPORT',
+        path,
+        `<C:addressbook-multiget ${NS}><D:prop><D:getetag/><C:address-data/></D:prop><D:href>${href}</D:href></C:addressbook-multiget>`
+    )
+
+const transfer = (phone: Phone, method: 'MOVE' | 'COPY', from: string, to: string) =>
+    dav(phone, method, from, { headers: { destination: to } })
+
+const booksOf = async (user: { id: string }, phone: Phone) =>
+    (await rows(phone, BOOKS)).filter(book => book.owner === user.id)
 
 const contactOf = async (id: string) => (await server.records.get(CONTACTS, id)) as Row
 
@@ -262,6 +304,49 @@ describe('the cards', () => {
     })
 })
 
+describe('one UID in a book', () => {
+    test('a PUT of the same UID after a DELETE works', async () => {
+        const { uid, path, id } = await fromPhone(ada)
+        await dav(ada, 'DELETE', path)
+        const again = await put(ada, path, adaCard(uid))
+        expect(again.status, again.text).toBe(201)
+        const found = (await rows(ada, CONTACTS)).filter(row => row.uid === uid)
+        // A new row. The deleted one stays in Deleted
+        expect(found.filter(row => row.deleted_at === null)).toEqual([
+            expect.not.objectContaining({ id }),
+        ])
+        expect((await contactOf(id)).deleted_at).toEqual(expect.any(Number))
+    })
+
+    test('a restore is refused while a live contact has the same UID', async () => {
+        const { uid, path, id } = await fromPhone(ada)
+        await dav(ada, 'DELETE', path)
+        expect((await put(ada, path, adaCard(uid))).status).toBe(201)
+        await expect(webEdit(ada, id, { deleted_at: null })).rejects.toMatchObject({
+            code: 'rejected',
+            reason: 'uid_taken',
+        })
+        expect((await contactOf(id)).deleted_at).toEqual(expect.any(Number))
+    })
+})
+
+describe('the name of a book', () => {
+    test('a phone cannot give a book an empty name', async () => {
+        const member = await newPhone('member')
+        for (const name of ['', '   ']) {
+            await renameBook(member, bookPath(member), name)
+            expect((await server.records.get(BOOKS, member.book))?.name).toBe('Contacts')
+            const made = await makeBook(member, newBookPath(member), name)
+            expect(made.status, made.text).toBeGreaterThanOrEqual(400)
+        }
+        expect(await booksOf(member, member)).toHaveLength(1)
+        // The same requests with a name work
+        expect((await renameBook(member, bookPath(member), 'Friends')).status).toBe(207)
+        expect((await server.records.get(BOOKS, member.book))?.name).toBe('Friends')
+        expect((await makeBook(member, newBookPath(member), 'Work')).status).toBe(201)
+    })
+})
+
 describe('the access', () => {
     test('read-only access refuses a PUT and a DELETE', async () => {
         const member = await newPhone('member')
@@ -279,6 +364,78 @@ describe('the access', () => {
         const removed = await dav(member, 'DELETE', path)
         expect(removed.status, removed.text).toBe(403)
         expect(await contactOf(id)).toMatchObject({ phone: '+44 1', deleted_at: null })
+        expect((await dav(member, 'GET', path)).status).toBe(200)
+    })
+
+    test('a manager gets nothing of the book of a member', async () => {
+        const member = await newPhone('member')
+        const { path, id } = await fromPhone(member)
+        const answers = [
+            await dav(owner, 'GET', path),
+            await put(owner, path, adaCard(`urn:uuid:${crypto.randomUUID()}`)),
+            await dav(owner, 'DELETE', path),
+            await multiget(owner, bookPath(member), path),
+        ]
+        for (const answer of answers) {
+            expect([403, 404], answer.text).toContain(answer.status)
+        }
+        // A multiget of the own book with the href of the member
+        const listed = await multiget(owner, bookPath(owner), path)
+        expect(listed.status, listed.text).toBe(207)
+        expect(listed.text).toContain('404 Not Found')
+        for (const answer of [...answers, listed]) {
+            expect(answer.text).not.toMatch(/Ada|Byron|A private note|\+44|BEGIN:VCARD/)
+        }
+        expect(await contactOf(id)).toMatchObject({ full_name: 'Ada Byron', deleted_at: null })
+        // The same multiget by the member gives the card
+        expect((await multiget(member, bookPath(member), path)).text).toContain('Ada Byron')
+    })
+
+    test('no card goes into the book of another user', async () => {
+        const member = await newPhone('member')
+        const { path, id } = await fromPhone(member)
+        for (const method of ['COPY', 'MOVE'] as const) {
+            const to = `${bookPath(ada)}${newId()}.vcf`
+            const answer = await transfer(member, method, path, to)
+            expect([403, 404, 409], answer.text).toContain(answer.status)
+            expect((await dav(ada, 'GET', to)).status).toBe(404)
+        }
+        expect(await contactOf(id)).toMatchObject({ book: member.book, deleted_at: null })
+        // A move into an own book works
+        const second = newBookPath(member)
+        expect((await makeBook(member, second, 'Work')).status).toBe(201)
+        const moved = await transfer(member, 'MOVE', path, `${second}${newId()}.vcf`)
+        expect(moved.status, moved.text).toBe(201)
+    })
+
+    test('read-only access refuses a new book, a new name and a move', async () => {
+        const member = await newPhone('member')
+        const { path, id } = await fromPhone(member)
+        const second = newBookPath(member)
+        expect((await makeBook(member, second, 'Work')).status).toBe(201)
+        await insert(owner, 'core/org_pkg_access', {
+            id: newId(),
+            user: member.id,
+            pkg: 'contacts',
+            access: 'readonly',
+        })
+        const made = await makeBook(member, newBookPath(member), 'Other')
+        expect(made.status, made.text).toBe(403)
+        const renamed = await renameBook(member, bookPath(member), 'Other')
+        expect(renamed.text).toContain('403 Forbidden')
+        const moved = await transfer(member, 'MOVE', path, `${second}${newId()}.vcf`)
+        expect(moved.status, moved.text).toBe(403)
+        const names = (await booksOf(member, member)).map(book => book.name)
+        expect(names.sort()).toEqual(['Contacts', 'Work'])
+        expect(await contactOf(id)).toMatchObject({ book: member.book })
+    })
+
+    test('an app password for mail gives no access', async () => {
+        const member = await newPhone('member')
+        const { path } = await fromPhone(member)
+        const mail = { ...member, basic: await appPassword(member, 'mail') }
+        expect((await dav(mail, 'GET', path)).status).toBe(401)
+        expect((await dav(mail, 'PROPFIND', homeOf(member))).status).toBe(401)
         expect((await dav(member, 'GET', path)).status).toBe(200)
     })
 
