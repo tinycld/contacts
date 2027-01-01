@@ -41,8 +41,10 @@ A **personal rule** sees only your own contacts.
 
 A **rule of the organization** sees the contacts of all people. Only an owner or
 an admin can make one. Its run history shows values of these contacts to each
-owner and admin, also of contacts that they cannot open in Contacts. Before you
-save such a rule, make sure that this is what you want.
+owner and admin, also of contacts that they cannot open in Contacts. The run
+history keeps these values also after the contact is deleted, until the history
+entry is removed. Before you save such a rule, make sure that this is what you
+want.
 
 ## The recipe this exists for
 

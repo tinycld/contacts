@@ -1,6 +1,5 @@
 import { describe, expect, test } from 'vitest'
-// Not beside its module: in a feature, Vitest reads tests only in `lib/` and `server/`
-import { displayNameOf, fullNameOf } from '../shared/contact-name'
+import { displayNameOf, fullNameOf } from './contact-name'
 
 const person = {
     full_name: 'Ada Lovelace',

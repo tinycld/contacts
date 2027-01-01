@@ -1,6 +1,5 @@
-// Here and not beside the data: Vitest runs no test of the `shared/` folder of a feature
 import { describe, expect, test } from 'vitest'
-import { CONTACTS, LABEL_ASSIGNMENTS, LABELS, OTHER_CONTACTS } from '../shared/seed-data'
+import { CONTACTS, LABEL_ASSIGNMENTS, LABELS, OTHER_CONTACTS } from './seed-data'
 
 const ALL = [...CONTACTS, ...OTHER_CONTACTS]
 
