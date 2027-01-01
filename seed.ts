@@ -1,6 +1,7 @@
 import { defineSeed, type SeedContext } from '@ferrobase/client/seed'
 import {
     CONTACTS,
+    FAMILY_CONTACTS,
     LABEL_ASSIGNMENTS,
     LABELS,
     OTHER_CONTACTS,
@@ -20,7 +21,21 @@ export default defineSeed(async ctx => {
     const other = await ctx.users.get(OTHER)
     if (other === null) return
     await putContacts(ctx, await putBook(ctx, OTHER, other.id), OTHER_CONTACTS)
+    if (ctx.env === 'test-lists') await putListCases(ctx, owner, other.id)
 })
+
+// For `contacts-access.spec.ts`: a second book, and a user who only reads
+async function putListCases(ctx: SeedContext, owner: string, reader: string) {
+    const book = ctx.id('book:family')
+    await ctx.put('contacts/books', { id: book, owner, name: 'Family' })
+    await putContacts(ctx, book, FAMILY_CONTACTS)
+    await ctx.put('core/org_pkg_access', {
+        id: ctx.id('access:reader'),
+        user: reader,
+        pkg: 'contacts',
+        access: 'readonly',
+    })
+}
 
 async function userOf(ctx: SeedContext, email: string) {
     const user = await ctx.users.get(email)

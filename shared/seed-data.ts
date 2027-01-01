@@ -297,3 +297,18 @@ export const OTHER_CONTACTS: readonly SeedContact[] = [
         uid: uid(102),
     },
 ]
+
+/** The contacts of a second book of `user@tinycld.org`, only in the environment `test-lists`. */
+export const FAMILY_CONTACTS: readonly SeedContact[] = [
+    {
+        first_name: 'Yara',
+        last_name: 'Stone',
+        email: 'yara.stone@example.com',
+        phone: '',
+        company: '',
+        job_title: '',
+        favorite: false,
+        notes: '',
+        uid: uid(201),
+    },
+]

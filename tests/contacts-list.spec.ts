@@ -1,7 +1,116 @@
-import { expect, login, navigateToPackage, test } from '@tinycld/core/e2e-helpers'
+import {
+    clickSidebarItem,
+    expect,
+    navigateToPackage,
+    signInAsCollaborator,
+    test,
+} from '@tinycld/core/e2e-helpers'
+import { heading, openContacts, row, rows, searchBox, sidebarItem } from './helpers'
 
-test('the app opens Contacts and shows its heading', async ({ page }) => {
-    await login(page)
-    await navigateToPackage(page, 'contacts')
-    await expect(page.getByRole('heading', { name: 'Contacts', exact: true })).toBeVisible()
+test('the seeded contacts are in the list', async ({ page }) => {
+    await openContacts(page)
+    await expect(heading(page, 'Contacts (19)')).toBeVisible()
+    for (const name of ['Alice Johnson', 'Bob Smith', 'Carol Williams']) {
+        await expect(row(page, name).first()).toBeVisible()
+    }
+    await expect(sidebarItem(page, 'Contacts', 19)).toBeVisible()
+    await expect(sidebarItem(page, 'Favorites', 6)).toBeVisible()
+    await expect(sidebarItem(page, 'Deleted', 2)).toBeVisible()
+    await expect(sidebarItem(page, 'Work', 6)).toBeVisible()
+})
+
+test('the contacts of another person are not in the list', async ({ page }) => {
+    await openContacts(page)
+    await searchBox(page).fill('Wanda')
+    await expect(page.getByText('No contacts match your search.')).toBeVisible()
+
+    // The row is there for its owner
+    const other = await signInAsCollaborator(page)
+    await navigateToPackage(other.page, 'contacts')
+    await expect(row(other.page, 'Wanda Ortiz')).toBeVisible()
+    await expect(heading(other.page, 'Contacts (2)')).toBeVisible()
+    await other.close()
+})
+
+test('clearing the search field restores the full contact list', async ({ page }) => {
+    await openContacts(page)
+    await searchBox(page).fill('Isabelle')
+    await expect(heading(page, 'Contacts (1)')).toBeVisible()
+    await expect(row(page, 'Isabelle Nguyen')).toBeVisible()
+
+    // One letter filters the loaded list
+    await searchBox(page).fill('q')
+    await expect(row(page, 'Quinn Rivera')).toBeVisible()
+    await expect(row(page, 'Bob Smith')).toHaveCount(0)
+
+    await searchBox(page).fill('')
+    await expect(heading(page, 'Contacts (19)')).toBeVisible()
+    await expect(row(page, 'Alice Johnson').first()).toBeVisible()
+})
+
+test('finds a contact by a partial email address that skips a token', async ({ page }) => {
+    await openContacts(page)
+    await searchBox(page).fill('carol@example.com')
+    await expect(row(page, 'carol.w@example.com')).toBeVisible()
+    await expect(row(page, 'Bob Smith')).toHaveCount(0)
+})
+
+test('a search finds a job title', async ({ page }) => {
+    await openContacts(page)
+    await searchBox(page).fill('Data Scientist')
+    await expect(row(page, 'Leo Chen')).toBeVisible()
+    await expect(heading(page, 'Contacts (1)')).toBeVisible()
+})
+
+test('favorites shows only stars, and a new star comes in', async ({ page, startSecondServer }) => {
+    const second = await startSecondServer()
+    await openContacts(page, { startAt: second.url })
+    await clickSidebarItem(page, 'Favorites')
+    await expect(heading(page, 'Favorites (6)')).toBeVisible()
+    await expect(row(page, 'David Brown')).toHaveCount(0)
+
+    await clickSidebarItem(page, 'Contacts')
+    await expect(heading(page, 'Contacts (19)')).toBeVisible()
+    await row(page, 'David Brown').hover()
+    await row(page, 'David Brown').getByLabel('Star', { exact: true }).click()
+    await expect(sidebarItem(page, 'Favorites', 7)).toBeVisible()
+
+    await clickSidebarItem(page, 'Favorites')
+    await expect(heading(page, 'Favorites (7)')).toBeVisible()
+    await expect(row(page, 'David Brown')).toBeVisible()
+})
+
+test('the order of the list stays after a new load', async ({ page }) => {
+    await openContacts(page)
+    await expect(rows(page).first()).toContainText('Alice Johnson')
+    await page.getByRole('button', { name: 'Sort by Name', exact: true }).click()
+    await expect(rows(page).first()).toContainText('Tina Park')
+
+    // full load: the subject is what the app keeps after a new load
+    await page.reload()
+    await expect(rows(page).first()).toContainText('Tina Park')
+})
+
+test('j, k and Enter move to a contact and open it', async ({ page }) => {
+    await openContacts(page)
+    const alice = rows(page).nth(0)
+    await expect(alice).toContainText('Alice Johnson')
+    const id = (await alice.getAttribute('data-testid'))?.replace('contact-row-', '')
+
+    await page.keyboard.press('j')
+    await expect(alice).toHaveAttribute('aria-current', 'true')
+    await page.keyboard.press('j')
+    await expect(rows(page).nth(1)).toHaveAttribute('aria-current', 'true')
+    await page.keyboard.press('k')
+    await expect(alice).toHaveAttribute('aria-current', 'true')
+    await page.keyboard.press('Enter')
+    // the address is the subject: the page of one contact comes later
+    await expect(page).toHaveURL(new RegExp(`/contacts/${id}$`))
+})
+
+test('c opens the page of a new contact', async ({ page }) => {
+    await openContacts(page)
+    await page.keyboard.press('c')
+    // the address is the subject: the page of a new contact comes later
+    await expect(page).toHaveURL(/\/contacts\/new$/)
 })

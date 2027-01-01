@@ -4,14 +4,7 @@ import type schema from '../schema'
 type Row = FerrobaseRow<typeof schema.contacts>
 type Filtered = Pick<
     Row,
-    | 'id'
-    | 'book'
-    | 'first_name'
-    | 'last_name'
-    | 'email'
-    | 'company'
-    | 'favorite'
-    | 'deleted_at'
+    'id' | 'book' | 'first_name' | 'last_name' | 'email' | 'company' | 'favorite' | 'deleted_at'
 >
 
 export interface ContactFilter<T extends Filtered = Filtered> {

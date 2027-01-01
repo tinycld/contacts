@@ -1,0 +1,70 @@
+import { clickSidebarItem, expect, expectTouchSize, PHONE, test } from '@tinycld/core/e2e-helpers'
+import { heading, openContacts, openSidebar, row, rows, searchBox, sidebar } from './helpers'
+
+test.use({ viewport: PHONE, hasTouch: true })
+
+test('a row deletes from its ⋯ menu', async ({ page, startSecondServer }) => {
+    const second = await startSecondServer()
+    await openContacts(page, { startAt: second.url })
+
+    await row(page, 'Bob Smith').getByRole('button', { name: 'More actions' }).click()
+    await page.getByRole('menuitem', { name: 'Delete' }).click()
+    const confirm = page.getByRole('dialog', { name: 'Delete "Bob Smith"?', exact: true })
+    await confirm.getByRole('button', { name: 'Delete', exact: true }).click()
+    await expect(heading(page, 'Contacts (18)')).toBeVisible()
+    await expect(row(page, 'Bob Smith')).toHaveCount(0)
+})
+
+test('a Deleted row restores and permanently deletes from its ⋯ menu', async ({
+    page,
+    startSecondServer,
+}) => {
+    const second = await startSecondServer()
+    await openContacts(page, { startAt: second.url })
+    await openSidebar(page)
+    await clickSidebarItem(page, 'Deleted')
+    await expect(heading(page, 'Deleted (2)')).toBeVisible()
+
+    await row(page, 'Henry Taylor').getByRole('button', { name: 'More actions' }).click()
+    await expectTouchSize(page.getByRole('menuitem', { name: 'Restore' }))
+    await page.getByRole('menuitem', { name: 'Restore' }).click()
+    await expect(heading(page, 'Deleted (1)')).toBeVisible()
+
+    await row(page, 'Victor Huang').getByRole('button', { name: 'More actions' }).click()
+    await page.getByRole('menuitem', { name: 'Delete permanently' }).click()
+    const confirm = page.getByRole('dialog', {
+        name: 'Permanently delete "Victor Huang"?',
+        exact: true,
+    })
+    await expect(confirm.getByText('This cannot be undone.', { exact: true })).toBeVisible()
+    await confirm.getByRole('button', { name: 'Delete permanently', exact: true }).click()
+    await expect(page.getByText('Deleted is empty.')).toBeVisible()
+})
+
+test('the sidebar opens a label from the drawer', async ({ page }) => {
+    await openContacts(page)
+    await openSidebar(page)
+    await clickSidebarItem(page, 'Work')
+    await expect(heading(page, 'Work (6)')).toBeInViewport()
+    await expect(row(page, 'Alice Johnson')).toBeVisible()
+    await expect(row(page, 'Frank Lee')).toHaveCount(0)
+})
+
+test('the list is large enough for a finger', async ({ page }) => {
+    await openContacts(page)
+    const alice = rows(page).first()
+    await expectTouchSize(alice)
+    await expectTouchSize(alice.getByRole('button', { name: 'Unstar', exact: true }))
+    await expectTouchSize(alice.getByRole('button', { name: 'More actions' }))
+    await expectTouchSize(searchBox(page))
+    await expectTouchSize(page.getByRole('button', { name: 'Open sidebar', exact: true }))
+    await expectTouchSize(page.getByRole('button', { name: 'Sort contacts', exact: true }))
+
+    await openSidebar(page)
+    // The button of core has no role, and its label is in the box that takes the press
+    await expectTouchSize(
+        sidebar(page).getByText('+ Create contact', { exact: true }).locator('..')
+    )
+    // Not the items: `SidebarItem` of core is 36 px high, and a package cannot set its size
+    await expectTouchSize(sidebar(page).getByRole('button', { name: 'Manage labels' }))
+})
