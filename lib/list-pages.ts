@@ -3,11 +3,10 @@
 export const PAGE_SIZE = 190
 
 /**
- * The most rows of the list. The server takes a read of at most 1,000 rows, the client asks for the list with one row
- * more than it shows, and after some changes it reads all shown rows again with one such read (G194).
- * This goes at the pin that has the fix of G194.
+ * The most assignments of a label that its view reads. The view has no pages, because Ferrobase cannot page over its
+ * join (G196). This goes at the pin that has the fix of G196.
  */
-export const MOST_ROWS = 5 * PAGE_SIZE
+export const MOST_OF_LABEL = 950
 
 /** The most results of a search that the list shows. */
 export const MOST_FOUND = 200
@@ -40,19 +39,35 @@ export function countOf(
         .reduce((sum, group) => sum + group.contacts, 0)
 }
 
-/** The list stops: it has as many rows as it can have, and the server has more. */
-export function isListFull({ hasNext, shown }: { hasNext: boolean; shown: number }) {
-    return hasNext && shown >= MOST_ROWS
-}
-
 /**
- * The rows of a label that the view shows: those of the first `MOST_ROWS` assignments by id. The query reads one
+ * The rows of a label that the view shows: those of the first `MOST_OF_LABEL` assignments by id. The query reads one
  * assignment more, which tells that the label has more. The rows come in the order of the names.
  */
 export function cutLabel<Row extends { assignment: string }>(rows: Row[]) {
-    if (rows.length <= MOST_ROWS) return { rows, isCut: false }
-    const firstLeft = rows.map(row => row.assignment).sort()[MOST_ROWS] ?? ''
+    if (rows.length <= MOST_OF_LABEL) return { rows, isCut: false }
+    const firstLeft = rows.map(row => row.assignment).sort()[MOST_OF_LABEL] ?? ''
     return { rows: rows.filter(row => row.assignment < firstLeft), isCut: true }
+}
+
+/**
+ * A next page that the list asked for and that did not come. It gives no error: the list stays as long as it was. With
+ * no next page left, there is nothing to ask for again.
+ */
+export function isPageFailed(
+    asked: { list: unknown; pages: number },
+    now: {
+        collection: unknown
+        pages: readonly unknown[]
+        isFetchingNextPage: boolean
+        hasNextPage: boolean
+    }
+) {
+    return (
+        asked.list === now.collection &&
+        asked.pages > now.pages.length &&
+        !now.isFetchingNextPage &&
+        now.hasNextPage
+    )
 }
 
 /** The server refuses a search whose words are in too many rows. The same text fails again. */
@@ -64,7 +79,6 @@ interface Cuts {
     isSearchCut?: boolean
     /** The server cut a search, and one letter is matched on the device after the cut. */
     isSearchPart?: boolean
-    isListFull?: boolean
     /** One letter was typed, and the list is not all on the device. */
     isLetterLeft?: boolean
     /** For a label with more contacts than its view reads: how many the view has, before a search. */
@@ -72,13 +86,7 @@ interface Cuts {
 }
 
 /** What the list says about the contacts that it does not show. Null when there are none. */
-export function noticeOf({
-    isSearchCut,
-    isSearchPart,
-    isListFull,
-    isLetterLeft,
-    labelShown,
-}: Cuts) {
+export function noticeOf({ isSearchCut, isSearchPart, isLetterLeft, labelShown }: Cuts) {
     if (isSearchPart) return 'Some results can be missing. Type more to narrow the search.'
     if (isSearchCut) {
         return `Showing the first ${MOST_FOUND} results. Type more to narrow the search.`
@@ -88,6 +96,5 @@ export function noticeOf({
         // The cut is by assignment, not by name, so these are not "the first" contacts
         return `This label has more contacts than the list can show. The list shows ${labelShown.toLocaleString('en-US')} of them. The search here finds only these.`
     }
-    const most = MOST_ROWS.toLocaleString('en-US')
-    return isListFull ? `Showing the first ${most} contacts. Search to find others.` : null
+    return null
 }

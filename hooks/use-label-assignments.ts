@@ -9,23 +9,23 @@ import { labelPagesOf, labelsOfPage } from '../lib/label-pages'
 type Assignments = FerrobaseCollection<typeof coreSchema.label_assignments>
 
 /**
- * The labels that the user put on the rows of the list, by contact. It reads only those of the rows, one read for each
- * page: a read of all assignments of the user grows without end.
+ * The labels that the user put on the rows of the list, by contact. It reads only those of the rows near the page
+ * `shownPage`, one read for each page: a read of all assignments of the user grows without end.
  * `areLabelsFailed` says that the read of the labels themselves failed: then no row has a chip.
  */
-export function useLabelAssignments(rows: readonly { id: string }[], areLabelsFailed: boolean) {
+export function useLabelAssignments(
+    rows: readonly { id: string }[],
+    shownPage: number,
+    areLabelsFailed: boolean
+) {
     const assignments = usePackage('core').collection(coreSchema.label_assignments)
     const labels = usePackage('core').collection(coreSchema.labels)
-    const [first = [], second = [], third = [], fourth = [], fifth = []] = labelPagesOf(
-        rows.map(row => row.id)
-    )
+    const [first = [], second = [], third = []] = labelPagesOf(rows, shownPage)
     const one = usePageAssignments(assignments, first)
     const two = usePageAssignments(assignments, second)
     const three = usePageAssignments(assignments, third)
-    const four = usePageAssignments(assignments, fourth)
-    const five = usePageAssignments(assignments, fifth)
 
-    const isFailed = [one, two, three, four, five].some(page => page.isFailed)
+    const isFailed = [one, two, three].some(page => page.isFailed)
     useEffect(() => {
         if (!isFailed) return
         const error = assignments.health.error ?? new Error('the label assignments did not load')
@@ -39,15 +39,13 @@ export function useLabelAssignments(rows: readonly { id: string }[], areLabelsFa
 
     const byContact = useMemo(() => {
         const map = new Map<string, string[]>()
-        const found = [one.data, two.data, three.data, four.data, five.data].flatMap(
-            data => data ?? []
-        )
+        const found = [one.data, two.data, three.data].flatMap(data => data ?? [])
         // The chips keep the order in which the labels were put on
         for (const { label, record_id } of found.sort((a, b) => a.id.localeCompare(b.id))) {
             map.set(record_id, [...(map.get(record_id) ?? []), label])
         }
         return map
-    }, [one.data, two.data, three.data, four.data, five.data])
+    }, [one.data, two.data, three.data])
 
     return { byContact, notice: isFailed || areLabelsFailed ? 'Labels did not load.' : null }
 }

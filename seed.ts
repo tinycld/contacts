@@ -3,6 +3,7 @@ import {
     BIG_BOOK,
     CONTACTS,
     CROWDED,
+    crowdName,
     FAMILY_CONTACTS,
     LABEL_ASSIGNMENTS,
     LABELS,
@@ -32,10 +33,8 @@ export default defineSeed(async ctx => {
     if (ctx.env === 'test-lists') await putListCases(ctx, owner, other.id)
     if (ctx.env === 'test-contacts-names') await putPhoneName(ctx, owner)
     if (ctx.env === 'test-contacts-bigbook') await putBigBook(ctx, owner)
-    if (ctx.env === 'test-contacts-pages') {
-        await putPagedContacts(ctx)
-        await putCrowdedLabel(ctx)
-    }
+    if (ctx.env === 'test-contacts-pages') await putPagedContacts(ctx)
+    if (ctx.env === 'test-contacts-crowd') await putCrowdedLabel(ctx)
 })
 
 // A transaction has 1 s of CPU, and its hooks have limits of their own
@@ -99,7 +98,7 @@ async function putPhoneName(ctx: SeedContext, owner: string) {
     })
 }
 
-// For `contacts-pages.spec.ts`: a label with more contacts than its view shows
+// For `contacts-crowd.spec.ts`: a label with more contacts than its view shows
 async function putCrowdedLabel(ctx: SeedContext) {
     const { email, label, second, count } = CROWDED
     const { id: user } = await ctx.users.create({
@@ -113,27 +112,36 @@ async function putCrowdedLabel(ctx: SeedContext) {
     await ctx.put('core/labels', { id: labelId, ...label, scope: 'personal', user })
     const secondId = ctx.id(`label:${second.name}`)
     await ctx.put('core/labels', { id: secondId, ...second, scope: 'personal', user })
-    for (let number = 1; number <= count; number += 1) {
-        const id = ctx.id(`contact:crowd${number}`)
-        await ctx.put('contacts/contacts', {
-            id,
-            book,
-            first_name: `Crowd${String(number).padStart(3, '0')}`,
-            uid: `urn:uuid:00000000-0000-4000-a000-${String(number).padStart(12, '0')}`,
-        })
-        await ctx.put('core/label_assignments', {
-            id: ctx.id(`assignment:crowd${number}`),
-            label: labelId,
-            user,
-            collection: 'contacts/contacts',
-            record_id: id,
-        })
-        await ctx.put('core/label_assignments', {
-            id: ctx.id(`assignment:second:crowd${number}`),
-            label: secondId,
-            user,
-            collection: 'contacts/contacts',
-            record_id: id,
+    // In batches, as `putManyContacts`: with one transaction for each of these rows, the servers that start at the same
+    // time are not ready in the time of a test. Each contact has three rows, so a batch has fewer contacts
+    const atOnce = MANY_AT_ONCE / 2
+    for (let first = 1; first <= count; first += atOnce) {
+        if (await ctx.db.get('contacts/contacts', ctx.id(`contact:crowd${first}`))) continue
+        const last = Math.min(first + atOnce - 1, count)
+        await ctx.db.transaction(async tx => {
+            for (let number = first; number <= last; number += 1) {
+                const id = ctx.id(`contact:crowd${number}`)
+                await tx.create('contacts/contacts', {
+                    id,
+                    book,
+                    first_name: crowdName(number),
+                    uid: `urn:uuid:00000000-0000-4000-a000-${String(number).padStart(12, '0')}`,
+                })
+                await tx.create('core/label_assignments', {
+                    id: ctx.id(`assignment:crowd${number}`),
+                    label: labelId,
+                    user,
+                    collection: 'contacts/contacts',
+                    record_id: id,
+                })
+                await tx.create('core/label_assignments', {
+                    id: ctx.id(`assignment:second:crowd${number}`),
+                    label: secondId,
+                    user,
+                    collection: 'contacts/contacts',
+                    record_id: id,
+                })
+            }
         })
     }
 }

@@ -8,8 +8,8 @@ import {
     TEST_COLLABORATOR_PASSWORD,
     test,
 } from '@tinycld/core/e2e-helpers'
-import { CROWDED, PAGED, pagedName } from '../shared/seed-data'
-import { heading, row, rows, searchBox, sidebarItem } from './helpers'
+import { PAGED, pagedName } from '../shared/seed-data'
+import { heading, row, rows, searchBox, sidebarItem, wheelToRow } from './helpers'
 
 test.use({ seedEnv: 'test-contacts-pages' })
 
@@ -39,14 +39,6 @@ function listReads(page: Page) {
     return limits
 }
 
-const wheelToEnd = async (page: Page, name: string) => {
-    await rows(page).first().hover()
-    await expect(async () => {
-        await page.mouse.wheel(0, 4000)
-        await expect(row(page, name)).toBeInViewport({ timeout: 250 })
-    }).toPass()
-}
-
 test('the list asks for one page, and a scroll brings the rest', async ({ page }) => {
     const limits = listReads(page)
     await openPaged(page)
@@ -55,7 +47,7 @@ test('the list asks for one page, and a scroll brings the rest', async ({ page }
     // One page and one row more, which tells that there is a next page
     expect(limits).toEqual([191])
 
-    await wheelToEnd(page, last)
+    await wheelToRow(page, last)
     expect(limits.length).toBeGreaterThan(1)
     for (const limit of limits) expect(limit).toBeLessThanOrEqual(191)
 })
@@ -96,121 +88,57 @@ test('one letter does not narrow a list that is not all on the device', async ({
     await expect(heading(page, all)).toBeVisible()
 })
 
-interface Read {
-    limit?: number
-    where: string
-}
-
-const isAssignmentRead = (frame: { t: string; collection?: string }) =>
-    frame.t === 'sub' && frame.collection === 'core/label_assignments'
-
-/** The reads of label assignments that the page asks the server for, without the counts. */
-function assignmentReads(page: Page) {
-    const reads: Read[] = []
-    page.on('websocket', socket => {
-        socket.on('framesent', ({ payload }) => {
-            const frame = JSON.parse(String(payload))
-            if (isAssignmentRead(frame)) {
-                reads.push({ limit: frame.limit, where: JSON.stringify(frame.where) })
-            }
+/**
+ * While `isRefused` is true, the server refuses each new read of contacts after the first page, as it does when the
+ * connection has no more subscriptions. A refused page also makes the client ask for all rows at once.
+ */
+async function refuseNextReads(page: Page) {
+    const state = { isRefused: true, reads: 0 }
+    await page.routeWebSocket(/./, socket => {
+        const server = socket.connectToServer()
+        socket.onMessage(message => {
+            const frame = JSON.parse(String(message))
+            const isRead = frame.t === 'sub' && frame.collection === 'contacts/contacts'
+            if (isRead) state.reads += 1
+            if (!isRead || !state.isRefused || state.reads === 1) return server.send(message)
+            // The answer of a connection that has no more subscriptions, the end of a very long list
+            const code = 'too_many_subscriptions'
+            socket.send(JSON.stringify({ t: 'error', id: frame.id, code, message: code }))
         })
     })
-    return reads
+    return state
 }
 
-/** A read of the chips of one page names the contacts of the page. */
-const isChipRead = (read: Read) => read.limit === undefined && read.where.includes('record_id')
-
-/** The chips of the row of a contact of `CROWDED`: both of its labels. */
-async function expectChips(page: Page, name: string) {
-    for (const label of [CROWDED.label.name, CROWDED.second.name]) {
-        await expect(row(page, name).getByRole('img', { name: new RegExp(label) })).toBeVisible()
-    }
-}
-
-test('a label with more contacts than its view shows says so', async ({ page }) => {
-    const reads = assignmentReads(page)
-    await loginAs(page, CROWDED.email, TEST_COLLABORATOR_PASSWORD)
-    await navigateToPackage(page, 'contacts')
-    await expect(heading(page, `Contacts (${CROWDED.count})`)).toBeVisible()
-    await clickSidebarItem(page, CROWDED.label.name)
-
-    const notice = page.getByText(
-        'This label has more contacts than the list can show. The list shows 950 of them. The search here finds only these.',
+test('a next page that the server refuses says so, and the rows stay', async ({ page }) => {
+    const server = await refuseNextReads(page)
+    await openPaged(page)
+    const failure = page.getByText(
+        'More contacts did not load. If this does not help, reload the page.',
         { exact: true }
     )
-    await expect(heading(page, `${CROWDED.label.name} (950)`)).toBeVisible()
-    await expect(notice).toBeVisible()
-    await expect(rows(page).first()).toBeVisible()
-    const shown = await rows(page)
-        .first()
-        .getByText(/^Crowd\d+$/)
-        .innerText()
-    await expectChips(page, shown)
-    await expect(page.getByText('Your contacts did not load.')).toHaveCount(0)
-    await expect(page.getByText('Labels did not load.')).toHaveCount(0)
-
-    // A search with no match among the rows says also that rows are left out
-    await searchBox(page).fill('nobody')
-    await expect(page.getByText('No contacts match your search.')).toBeVisible()
-    await expect(notice).toBeVisible()
-
-    // No read takes all assignments: one has a limit, or it names its contacts
-    expect(reads.filter(isChipRead).length).toBeGreaterThan(0)
-    for (const read of reads) {
-        expect(isChipRead(read) || (read.limit ?? Infinity) <= 951).toBe(true)
-    }
-})
-
-/** The subscriptions that the page holds now, and the reads of contacts that have no limit. */
-function subscriptions(page: Page) {
-    const open = new Map<string, Read | null>()
-    const unbounded: string[] = []
-    page.on('websocket', socket => {
-        socket.on('framesent', ({ payload }) => {
-            const frame = JSON.parse(String(payload))
-            if (frame.t === 'unsub') open.delete(frame.id)
-            if (frame.t !== 'sub' && frame.t !== 'agg') return
-            const where = JSON.stringify(frame.where) ?? ''
-            open.set(frame.id, isAssignmentRead(frame) ? { limit: frame.limit, where } : null)
-            const isContacts = frame.t === 'sub' && frame.collection === 'contacts/contacts'
-            if (isContacts && !frame.keys && frame.limit === undefined && !frame.until) {
-                unbounded.push(JSON.stringify(frame.where))
-            }
-        })
-    })
-    return { open, unbounded }
-}
-
-test('the list stops at 950 contacts and says so', async ({ page }) => {
-    const subs = subscriptions(page)
-    await loginAs(page, CROWDED.email, TEST_COLLABORATOR_PASSWORD)
-    await navigateToPackage(page, 'contacts')
-    const notice = page.getByText('Showing the first 950 contacts. Search to find others.', {
-        exact: true,
-    })
-    await expect(rows(page).first()).toBeVisible()
     await rows(page).first().hover()
     await expect(async () => {
-        await page.mouse.wheel(0, 8000)
-        await expect(notice).toBeVisible({ timeout: 250 })
+        await page.mouse.wheel(0, 4000)
+        await expect(failure).toBeInViewport({ timeout: 250 })
     }).toPass()
-    await wheelToEnd(page, 'Crowd950')
-    // A row of the fifth page, of a person with 1,920 assignments
-    await expectChips(page, 'Crowd950')
-    await expect(page.getByText('Labels did not load.')).toHaveCount(0)
-    // One read for the chips of each of the five pages
-    const chipReads = () => [...subs.open.values()].filter(read => read && isChipRead(read))
-    await expect.poll(() => chipReads().length).toBe(5)
-    // A connection holds at most 100 subscriptions
-    expect(subs.open.size).toBeLessThanOrEqual(100)
-    test.info().annotations.push({ type: 'subscriptions', description: `${subs.open.size}` })
+    await expect(rows(page).first()).toBeVisible()
+    await expect(page.getByText('Your contacts did not load.')).toHaveCount(0)
 
-    // Also the label view reads no contacts without a limit or a list of ids
-    await clickSidebarItem(page, CROWDED.label.name)
-    await expect(heading(page, `${CROWDED.label.name} (950)`)).toBeVisible()
-    expect(subs.unbounded).toEqual([])
-    expect(subs.open.size).toBeLessThanOrEqual(100)
+    // Only the button asks again: the end of the list, reached once more, sends no read
+    await page.mouse.wheel(0, -4000)
+    await expect(failure).not.toBeInViewport()
+    await expect(async () => {
+        await page.mouse.wheel(0, 4000)
+        await expect(failure).toBeInViewport({ timeout: 250 })
+    }).toPass()
+    // The first page, the refused one, and the read of all rows that follows it
+    expect(server.reads).toBe(3)
+
+    // After "Try again", the rows come back by the loader's read of all 220 rows, not by a page read.
+    // Above 10,000 rows the server refuses that read.
+    server.isRefused = false
+    await page.getByRole('button', { name: 'Try again', exact: true }).click()
+    await wheelToRow(page, last)
 })
 
 test('j moves the list with the chosen row', async ({ page }) => {

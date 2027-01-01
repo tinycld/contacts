@@ -2,9 +2,9 @@ import type { FlashListRef } from '@shopify/flash-list'
 import { useLabels } from '@tinycld/core/client/lib/labels/use-labels'
 import { log } from '@tinycld/core/client/lib/logger'
 import { usePkgAccess } from '@tinycld/core/client/lib/use-pkg-access'
-import { useRef } from 'react'
+import { useRef, useState } from 'react'
 import { type ListParams, openList } from '../lib/contacts-href'
-import { type ContactScope, countOf } from '../lib/list-pages'
+import { type ContactScope, countOf, PAGE_SIZE } from '../lib/list-pages'
 import { useContactsUIStore } from '../stores/contacts-ui-store'
 import { useBooks } from './use-books'
 import { useContactCounts } from './use-contact-counts'
@@ -45,7 +45,13 @@ export function useContactList(
     const books = useBooks()
     const counts = useContactCounts()
     const { labelMap, labelsForIds, isError: areLabelsFailed } = useLabels()
-    const { byContact, notice: labelsNotice } = useLabelAssignments(source.rows, areLabelsFailed)
+    // The page of the first shown row: the chips are read near it
+    const [shownPage, setShownPage] = useState(0)
+    const { byContact, notice: labelsNotice } = useLabelAssignments(
+        source.rows,
+        shownPage,
+        areLabelsFailed
+    )
     const canWrite = usePkgAccess('contacts') === 'full'
     const sortKey = useContactsUIStore(s => `${s.sortField}:${s.sortDirection}`)
     const mutations = useContactMutations()
@@ -86,6 +92,8 @@ export function useContactList(
         isNewOffered: canWrite && !typed && !filter && !labelId,
         labelsOf: (id: string) => labelsForIds(byContact.get(id) ?? []),
         labelsNotice,
+        /** The list shows the row `index` as its first one. */
+        showFrom: (index: number) => setShownPage(Math.floor(index / PAGE_SIZE)),
         actions: {
             toggleFavorite: (contact: { id: string; favorite?: boolean | null }) =>
                 mutations.toggleFavorite.mutate({

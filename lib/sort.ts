@@ -12,6 +12,13 @@ export interface Sort {
 
 export const DEFAULT_SORT: Sort = { sortField: 'first_name', sortDirection: 'asc' }
 
+/**
+ * The order of a name field of the list. A contact can have no such name, and those are last: with them first, a page
+ * that ends on one reads all contacts, which fails above 10,000 (a limit of Ferrobase, G194 in `FERROBASE-GAPS.md` of
+ * core).
+ */
+export const nameOrderOf = (direction: SortDirection) => ({ direction, nulls: 'last' }) as const
+
 /** The sort that the device saved, or the default when the menu does not have it. */
 export function savedSortOf(saved: unknown): Sort {
     const { sortField, sortDirection } = (saved ?? {}) as Partial<Record<keyof Sort, unknown>>

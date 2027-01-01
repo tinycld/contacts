@@ -43,10 +43,18 @@ The list sorts by name:
 - At phone width, choose the sort button, then **First name** or **Last name**.
   Choose the same item again to reverse the order.
 
+A contact that does not have the name of the sort is at the end of the list.
+
 The app keeps your choice.
 
-The list shows the first 950 contacts. To find other contacts, use the
+The list loads more contacts when you scroll. One list can show tens of
+thousands of contacts, at most about 90,000. To find other contacts, use the
 [search](help://contacts:search) or a filter.
+
+With more than 10,000 contacts, a part of the list that did not load does not
+load with **Try again**. A change of view, for example to **Favorites** and back,
+can also show "Your contacts did not load." In each case, reload the page. In the
+app on a phone or tablet, close the app and open it again.
 
 ## A contact
 
