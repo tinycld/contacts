@@ -69,13 +69,17 @@ const setAccess = (user: { id: string }, access: string) =>
     })
 
 /** With `transferTo`, the work of the removed person goes to that user. */
-async function removeUser(leaver: SignedInClient, transferTo?: SignedInClient) {
+function askToRemove(leaver: SignedInClient, transferTo?: SignedInClient) {
     const query = transferTo === undefined ? '' : `?transferTo=${transferTo.id}`
-    const answer = await owner.fetch(`/api/auth/admin/users/${leaver.id}${query}`, {
+    return owner.fetch(`/api/auth/admin/users/${leaver.id}${query}`, {
         method: 'DELETE',
         headers: { 'content-type': 'application/json' },
         body: '{}',
     })
+}
+
+async function removeUser(leaver: SignedInClient, transferTo?: SignedInClient) {
+    const answer = await askToRemove(leaver, transferTo)
     expect(answer.status).toBe(200)
     await settleJobs(server)
 }
@@ -316,17 +320,32 @@ describe('the removal of a person', () => {
         }
     })
 
-    test('a guest can be the new owner', async () => {
-        const { leaver, book, contact, name } = await leaverWithContact()
+    test('a guest cannot be the new owner, and the book stays with the leaver', async () => {
+        const { leaver, book, contact } = await leaverWithContact()
         const guest = await newUser('guest')
-        await removeUser(leaver, guest)
-        expect(await booksOf(guest)).toEqual([
-            expect.objectContaining({
-                id: book.id,
-                default_for: null,
-                name: `Contacts of ${name}`,
-            }),
-        ])
-        expect((await rows(guest, CONTACTS)).map(row => row.id)).toEqual([contact.id])
+        const bookBefore = await server.records.get(BOOKS, String(book.id))
+        const contactBefore = await server.records.get(CONTACTS, contact.id)
+
+        const answer = await askToRemove(leaver, guest)
+        expect(answer.status).toBe(409)
+        expect(await answer.json()).toMatchObject({
+            error: {
+                code: 'offboard_refused',
+                detail: { package: 'core', reason: 'offboard_guest_heir' },
+            },
+        })
+        await settleJobs(server)
+
+        expect(bookBefore).toMatchObject({
+            owner: leaver.id,
+            default_for: leaver.id,
+            name: 'Contacts',
+        })
+        expect(await server.records.get(BOOKS, String(book.id))).toEqual(bookBefore)
+        expect(await server.records.get(CONTACTS, contact.id)).toEqual(contactBefore)
+        // A removed person has no session
+        expect((await leaver.fetch('/api/auth/sessions')).status).toBe(200)
+        expect(await booksOf(guest)).toEqual([])
+        expect(await rows(guest, CONTACTS)).toEqual([])
     })
 })

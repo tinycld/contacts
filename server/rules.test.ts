@@ -632,7 +632,7 @@ describe('package access', () => {
         }
     })
 
-    // A guest can have a book: the offboard of a person gives it to them
+    // A guest can have a book: a person keeps their books when their role becomes guest
     test('a guest reads the own book with no row, and nothing with the level none', async () => {
         const guest = await clients.signIn('guest')
         const book = bookOf(guest)

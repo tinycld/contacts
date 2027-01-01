@@ -18,7 +18,7 @@ const COLUMNS: { label: string; flex: number; sortField?: SortField }[] = [
     { label: 'Phone', flex: 1 },
 ]
 
-// Above 10,000 contacts "Try again" does not always help: see the long list limits in README
+// Interim for G233: above 10,000 contacts "Try again" does not always help, see the long list limits in README
 const WAY_OUT =
     Platform.OS === 'web'
         ? 'If this does not help, reload the page.'

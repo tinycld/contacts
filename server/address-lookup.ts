@@ -1,6 +1,6 @@
 import { db } from 'ferrobase:server'
 import { provideAddressLookup } from '@tinycld/core/server/addressbook/registry'
-import { packageAccessOf } from '@tinycld/core/server/pkgaccess'
+import { packageGrantOf } from '@tinycld/core/server/pkgaccess'
 
 // The most values that `_in` takes. A person can have more books: CardDAV makes them
 const IN_AT_ONCE = 100
@@ -40,19 +40,11 @@ async function hasContact(bookIds: string[], email: string) {
  * also refuses a user who is disabled or gone.
  */
 async function mayReadContacts(userId: string) {
-    if ((await packageAccessOf(db, { id: userId }, 'contacts')) !== 'none') return true
-    // `none` is also the level of a guest with no row, who reads what the read rules give
-    const account = await db.get('users', userId, { fields: ['role', 'disabled'] })
-    if (account?.disabled !== false || account.role !== 'guest') return false
-    const rows = await db.find('core/org_pkg_access', {
-        where: { user: { _eq: userId }, pkg: { _eq: 'contacts' } },
-        fields: ['access'],
-        limit: 1,
-    })
-    return rows.length === 0
+    // Not the level: it is `none` also for a guest with no row, whose grant is `shared` and who reads their own books
+    return (await packageGrantOf(db, { id: userId }, 'contacts')) !== 'none'
 }
 
-// `db` has full authority, so no read rule holds: the lookup asks the level, and reads only the books of the user
+// `db` has full authority, so no read rule holds: the lookup asks the grant, and reads only the books of the user
 provideAddressLookup('contacts', async (userId, email) => {
     if (!(await mayReadContacts(userId))) return false
     let after: string | undefined

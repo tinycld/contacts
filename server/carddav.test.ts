@@ -193,7 +193,7 @@ async function sync(phone: Phone, token = '') {
 }
 
 describe('the addresses', () => {
-    test('the alias gives the app to a browser, and the book to a device', async () => {
+    test('the alias gives the app to a browser, and CardDAV to a device', async () => {
         for (const method of ['GET', 'HEAD']) {
             const page = await server.fetch('/contacts', {
                 method,
@@ -534,6 +534,7 @@ describe('the access', () => {
     })
 
     // The read rules have the level, and `dav` reads as the user. So a phone gets no book and no card
+    // This proves the term of `books`; `expectReadsNothing` in `rules.test.ts` proves the term of `contacts`
     test('a user with no access to contacts gets no book and no card by CardDAV, and writes nothing', async () => {
         const member = await newPhone('member')
         const { uid, path, id } = await fromPhone(member)
@@ -560,6 +561,7 @@ describe('the access', () => {
         for (const answer of [closed.principal, closed.home, closed.aliasHome]) {
             expect(answer.status, answer.text).toBe(207)
         }
+        // The principal answer never has a book or a card, so only its status above can fail
         for (const answer of Object.values(closed)) {
             expect(answer.text).not.toContain(member.book)
             expect(answer.text).not.toContain(card)

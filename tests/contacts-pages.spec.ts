@@ -89,10 +89,10 @@ test('one letter does not narrow a list that is not all on the device', async ({
 })
 
 /**
- * While `isRefused` is true, the server refuses each new read of contacts after the first page, as it does when the
- * connection has no more subscriptions. A refused page also makes the client ask for all rows at once.
+ * While `isRefused` is true, the server refuses each new read of contacts after the first `passed` ones, as it does when
+ * the connection has no more subscriptions. A refused page also makes the client ask for all rows at once.
  */
-async function refuseNextReads(page: Page) {
+async function refuseNextReads(page: Page, { passed = 1 } = {}) {
     const state = { isRefused: true, reads: 0 }
     await page.routeWebSocket(/./, socket => {
         const server = socket.connectToServer()
@@ -100,7 +100,7 @@ async function refuseNextReads(page: Page) {
             const frame = JSON.parse(String(message))
             const isRead = frame.t === 'sub' && frame.collection === 'contacts/contacts'
             if (isRead) state.reads += 1
-            if (!isRead || !state.isRefused || state.reads === 1) return server.send(message)
+            if (!isRead || !state.isRefused || state.reads <= passed) return server.send(message)
             // The answer of a connection that has no more subscriptions, the end of a very long list
             const code = 'too_many_subscriptions'
             socket.send(JSON.stringify({ t: 'error', id: frame.id, code, message: code }))
@@ -135,10 +135,27 @@ test('a next page that the server refuses says so, and the rows stay', async ({ 
     expect(server.reads).toBe(3)
 
     // After "Try again", the rows come back by the loader's read of all 220 rows, not by a page read.
-    // Above 10,000 rows the server refuses that read.
+    // Above 10,000 rows the server refuses that read: G233.
     server.isRefused = false
     await page.getByRole('button', { name: 'Try again', exact: true }).click()
     await wheelToRow(page, last)
+})
+
+test('a first load that fails says so, and "Try again" loads the list', async ({ page }) => {
+    const server = await refuseNextReads(page, { passed: 0 })
+    await loginAs(page, PAGED.email, TEST_COLLABORATOR_PASSWORD)
+    await navigateToPackage(page, 'contacts')
+    const failure = page.getByText(
+        'Your contacts did not load. If this does not help, reload the page.',
+        { exact: true }
+    )
+    await expect(failure).toBeVisible()
+    await expect(rows(page)).toHaveCount(0)
+
+    server.isRefused = false
+    await page.getByText('Try again', { exact: true }).click()
+    await expect(row(page, first)).toBeVisible()
+    await expect(failure).toHaveCount(0)
 })
 
 test('j moves the list with the chosen row', async ({ page }) => {

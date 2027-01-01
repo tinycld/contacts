@@ -214,6 +214,36 @@ test('a second save after a lost answer makes no second contact', async ({
     expect(await storedContacts(server, 'Zelda')).toBe(1)
 })
 
+test('a second press while a new contact is saved makes no second save', async ({
+    page,
+    startSecondServer,
+}) => {
+    const writes = await holdWrites(page)
+    const saves = watchSaves(page)
+    const server = await startSecondServer()
+    await openOn(page, server)
+    await createContact(page)
+    await expect(heading(page, 'Create Contact')).toBeVisible()
+    await field(page, 'First name').fill('Zelda')
+
+    writes.start()
+    await button(page, 'Create').click()
+    await writes.arrived()
+    await expect(button(page, 'Creating...')).toBeDisabled()
+    await field(page, 'First name').press('ControlOrMeta+Enter')
+    await writes.accept()
+
+    await expect(heading(page, 'Contacts (20)')).toBeVisible()
+    await expect.poll(() => saves.length).toBe(1)
+    // A second write, whose answer comes after all that the two presses started
+    await row(page, 'Bob Smith').hover()
+    await row(page, 'Bob Smith').getByLabel('Star', { exact: true }).click()
+    await writes.accept()
+    await expect.poll(() => saves.length).toBe(2)
+    expect(writes.count()).toBe(2)
+    expect(await storedContacts(server, 'Zelda')).toBe(1)
+})
+
 test('Back during the save of a new contact goes back one time only', async ({
     page,
     startSecondServer,

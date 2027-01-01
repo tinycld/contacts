@@ -212,6 +212,8 @@ describe('the triggers', () => {
             pkg: 'contacts',
             access: 'none',
         })
+        // The refusal of `openBook` is from the write guard, `requirePackageWrite`. The dry run reads, and gives a
+        // contact only if the read rules of both `books` and `contacts` lose the term of the level
         await expect(open()).rejects.toMatchObject({
             code: 'rejected',
             reason: 'package_no_access',
