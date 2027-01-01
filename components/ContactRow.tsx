@@ -203,7 +203,7 @@ function RowText({ contact, name, labels, isPhone }: RowTextProps) {
                         {details}
                     </Text>
                 </View>
-                <LabelDots labels={labels} max={3} />
+                <RowLabels labels={labels} />
             </View>
         )
     }
@@ -222,9 +222,20 @@ function RowText({ contact, name, labels, isPhone }: RowTextProps) {
                 <Text className="min-w-0 flex-1 text-sm text-muted-foreground" numberOfLines={1}>
                     {contact.phone}
                 </Text>
-                <LabelDots labels={labels} max={3} />
+                <RowLabels labels={labels} />
             </View>
         </>
+    )
+}
+
+// A dot shows only a color, so the group says the names
+function RowLabels({ labels }: { labels: Label[] }) {
+    if (labels.length === 0) return null
+    const names = labels.map(label => label.name).join(', ')
+    return (
+        <View role="img" aria-label={`Labels: ${names}`}>
+            <LabelDots labels={labels} max={3} />
+        </View>
     )
 }
 

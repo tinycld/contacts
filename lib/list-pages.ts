@@ -61,16 +61,20 @@ interface Cuts {
     isListFull?: boolean
     /** One letter was typed, and the list is not all on the device. */
     isLetterLeft?: boolean
-    isLabelCut?: boolean
+    /** For a label with more contacts than its view reads: how many the view has, before a search. */
+    labelShown?: number
 }
 
 /** What the list says about the contacts that it does not show. Null when there are none. */
-export function noticeOf({ isSearchCut, isListFull, isLetterLeft, isLabelCut }: Cuts) {
+export function noticeOf({ isSearchCut, isListFull, isLetterLeft, labelShown }: Cuts) {
     if (isSearchCut) {
         return `Showing the first ${MOST_FOUND} results. Type more to narrow the search.`
     }
     if (isLetterLeft) return 'Type at least 2 characters to search.'
+    if (labelShown !== undefined) {
+        // The cut is by assignment, not by name, so these are not "the first" contacts
+        return `This label has more contacts than the list can show. The list shows ${labelShown.toLocaleString('en-US')} of them. The search here finds only these.`
+    }
     const most = MOST_ROWS.toLocaleString('en-US')
-    if (isLabelCut) return `Showing the first ${most} contacts of this label.`
     return isListFull ? `Showing the first ${most} contacts. Search to find others.` : null
 }

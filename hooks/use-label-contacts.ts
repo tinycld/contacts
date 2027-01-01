@@ -13,8 +13,8 @@ import type { ContactSource } from './use-contacts'
 /**
  * The contacts of a label, up to `MOST_ROWS` of them, filtered and searched on the device. It has no pages. The label is
  * on the assignment, which the server cannot filter contacts by. So a `left` join from the contacts reads page after page
- * of all contacts, and an ordered read stops at 1,000 rows: a limit of Ferrobase (ordered read, see the lane ledger).
- * So the query reads the first assignments by id, and one more. The order by name is only among these rows.
+ * of all contacts. Ferrobase: an ordered live read stops at 1,000 rows. So the query reads the first assignments by id,
+ * and one more. The order by name is only among these rows.
  */
 export function useLabelContacts(
     { view, isFavorite, bookId }: ContactScope,
@@ -67,19 +67,26 @@ export function useLabelContacts(
     const { data, isLoading, isLoadingError, isCrashed, collection } = result
 
     const label = cutLabel(data ?? [])
-    const rows = label.rows.flatMap(contact => {
-        const { id, book, kind, deleted_at } = contact
-        // An assignment of a contact that is gone has no contact
-        if (id === undefined || kind !== 'individual') return []
-        const isShown =
-            (view === 'deleted') === Boolean(deleted_at) &&
+    // The contacts of the view, before a search
+    const inView = label.rows.filter(
+        contact =>
+            // An assignment of a contact that is gone has no contact
+            contact.id !== undefined &&
+            contact.kind === 'individual' &&
+            (view === 'deleted') === Boolean(contact.deleted_at) &&
             (!isFavorite || contact.favorite) &&
-            (bookId === null || book === bookId) &&
-            (!typed.trim() || matchesSearch(contact, typed))
-        if (!isShown) return []
-        const { full_name, email, phone, company, favorite } = contact
-        return [{ id, full_name, email, phone, company, favorite, deleted_at }]
-    }) as ContactSource['rows']
+            (bookId === null || contact.book === bookId)
+    )
+    const found = typed.trim() ? inView.filter(contact => matchesSearch(contact, typed)) : inView
+    const rows = found.map(({ id, full_name, email, phone, company, favorite, deleted_at }) => ({
+        id,
+        full_name,
+        email,
+        phone,
+        company,
+        favorite,
+        deleted_at,
+    })) as ContactSource['rows']
 
     const retry = async () => {
         await reloadCrashed(assignments, undefined)
@@ -94,7 +101,7 @@ export function useLabelContacts(
             retry().catch(error => log.error('contacts.label', error))
         },
         count: rows.length,
-        notice: noticeOf({ isLabelCut: label.isCut }),
+        notice: noticeOf({ labelShown: label.isCut ? inView.length : undefined }),
         isTooWide: false,
         hasMore: false,
         isLoadingMore: false,

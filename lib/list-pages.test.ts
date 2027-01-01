@@ -59,7 +59,7 @@ describe('isTooWide', () => {
 })
 
 describe('noticeOf', () => {
-    const none = { isSearchCut: false, isListFull: false, isLetterLeft: false, isLabelCut: false }
+    const none = { isSearchCut: false, isListFull: false, isLetterLeft: false }
 
     test('a list with all its rows has no notice', () => {
         expect(noticeOf(none)).toBeNull()
@@ -75,8 +75,15 @@ describe('noticeOf', () => {
         expect(noticeOf({ ...none, isLetterLeft: true })).toBe(
             'Type at least 2 characters to search.'
         )
-        expect(noticeOf({ ...none, isLabelCut: true })).toBe(
-            'Showing the first 950 contacts of this label.'
+    })
+
+    test('a cut label says how many of its contacts the list has, and what the search finds', () => {
+        expect(noticeOf({ ...none, labelShown: 950 })).toBe(
+            'This label has more contacts than the list can show. The list shows 950 of them. The search here finds only these.'
+        )
+        // Contacts in Deleted and contacts that are gone take a part of the 950
+        expect(noticeOf({ ...none, labelShown: 940 })).toBe(
+            'This label has more contacts than the list can show. The list shows 940 of them. The search here finds only these.'
         )
     })
 })

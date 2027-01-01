@@ -96,18 +96,36 @@ test('one letter does not narrow a list that is not all on the device', async ({
     await expect(heading(page, all)).toBeVisible()
 })
 
+interface Read {
+    limit?: number
+    where: string
+}
+
+const isAssignmentRead = (frame: { t: string; collection?: string }) =>
+    frame.t === 'sub' && frame.collection === 'core/label_assignments'
+
 /** The reads of label assignments that the page asks the server for, without the counts. */
 function assignmentReads(page: Page) {
-    const reads: (number | undefined)[] = []
+    const reads: Read[] = []
     page.on('websocket', socket => {
         socket.on('framesent', ({ payload }) => {
             const frame = JSON.parse(String(payload))
-            const isRead =
-                frame.t === 'sub' && String(frame.collection).endsWith('label_assignments')
-            if (isRead) reads.push(frame.limit)
+            if (isAssignmentRead(frame)) {
+                reads.push({ limit: frame.limit, where: JSON.stringify(frame.where) })
+            }
         })
     })
     return reads
+}
+
+/** A read of the chips of one page names the contacts of the page. */
+const isChipRead = (read: Read) => read.limit === undefined && read.where.includes('record_id')
+
+/** The chips of the row of a contact of `CROWDED`: both of its labels. */
+async function expectChips(page: Page, name: string) {
+    for (const label of [CROWDED.label.name, CROWDED.second.name]) {
+        await expect(row(page, name).getByRole('img', { name: new RegExp(label) })).toBeVisible()
+    }
 }
 
 test('a label with more contacts than its view shows says so', async ({ page }) => {
@@ -117,37 +135,44 @@ test('a label with more contacts than its view shows says so', async ({ page }) 
     await expect(heading(page, `Contacts (${CROWDED.count})`)).toBeVisible()
     await clickSidebarItem(page, CROWDED.label.name)
 
-    const notice = page.getByText('Showing the first 950 contacts of this label.', { exact: true })
+    const notice = page.getByText(
+        'This label has more contacts than the list can show. The list shows 950 of them. The search here finds only these.',
+        { exact: true }
+    )
     await expect(heading(page, `${CROWDED.label.name} (950)`)).toBeVisible()
     await expect(notice).toBeVisible()
-    // The chips of the rows on screen
-    await expect(rows(page).first()).toContainText(CROWDED.label.name)
+    await expect(rows(page).first()).toBeVisible()
+    const shown = await rows(page)
+        .first()
+        .getByText(/^Crowd\d+$/)
+        .innerText()
+    await expectChips(page, shown)
     await expect(page.getByText('Your contacts did not load.')).toHaveCount(0)
     await expect(page.getByText('Labels did not load.')).toHaveCount(0)
-    await expect(
-        page.getByText('Some contacts do not show all their labels.', { exact: true })
-    ).toBeVisible()
 
     // A search with no match among the rows says also that rows are left out
     await searchBox(page).fill('nobody')
     await expect(page.getByText('No contacts match your search.')).toBeVisible()
     await expect(notice).toBeVisible()
 
-    // No read takes all assignments
-    expect(reads.length).toBeGreaterThan(0)
-    for (const limit of reads) expect(limit).toBeLessThanOrEqual(951)
+    // No read takes all assignments: one has a limit, or it names its contacts
+    expect(reads.filter(isChipRead).length).toBeGreaterThan(0)
+    for (const read of reads) {
+        expect(isChipRead(read) || (read.limit ?? Infinity) <= 951).toBe(true)
+    }
 })
 
 /** The subscriptions that the page holds now, and the reads of contacts that have no limit. */
 function subscriptions(page: Page) {
-    const open = new Set<string>()
+    const open = new Map<string, Read | null>()
     const unbounded: string[] = []
     page.on('websocket', socket => {
         socket.on('framesent', ({ payload }) => {
             const frame = JSON.parse(String(payload))
             if (frame.t === 'unsub') open.delete(frame.id)
             if (frame.t !== 'sub' && frame.t !== 'agg') return
-            open.add(frame.id)
+            const where = JSON.stringify(frame.where) ?? ''
+            open.set(frame.id, isAssignmentRead(frame) ? { limit: frame.limit, where } : null)
             const isContacts = frame.t === 'sub' && frame.collection === 'contacts/contacts'
             if (isContacts && !frame.keys && frame.limit === undefined && !frame.until) {
                 unbounded.push(JSON.stringify(frame.where))
@@ -170,14 +195,16 @@ test('the list stops at 950 contacts and says so', async ({ page }) => {
         await page.mouse.wheel(0, 8000)
         await expect(notice).toBeVisible({ timeout: 250 })
     }).toPass()
-    // The person has more assignments than the list reads
-    await expect(
-        page.getByText('Some contacts do not show all their labels.', { exact: true })
-    ).toBeVisible()
     await wheelToEnd(page, 'Crowd950')
+    // A row of the fifth page, of a person with 1,920 assignments
+    await expectChips(page, 'Crowd950')
     await expect(page.getByText('Labels did not load.')).toHaveCount(0)
+    // One read for the chips of each of the five pages
+    const chipReads = () => [...subs.open.values()].filter(read => read && isChipRead(read))
+    await expect.poll(() => chipReads().length).toBe(5)
     // A connection holds at most 100
     expect(subs.open.size).toBeLessThanOrEqual(100)
+    test.info().annotations.push({ type: 'subscriptions', description: `${subs.open.size}` })
 
     // Also the label view reads no contacts without a limit or a list of ids
     await clickSidebarItem(page, CROWDED.label.name)

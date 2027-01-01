@@ -33,7 +33,7 @@ export default defineSeed(async ctx => {
 
 // For `contacts-pages.spec.ts`: a label with more contacts than its view shows
 async function putCrowdedLabel(ctx: SeedContext) {
-    const { email, label, count } = CROWDED
+    const { email, label, second, count } = CROWDED
     const { id: user } = await ctx.users.create({
         email,
         password: 'TestUser1234!',
@@ -43,6 +43,8 @@ async function putCrowdedLabel(ctx: SeedContext) {
     const book = await putBook(ctx, email, user)
     const labelId = ctx.id(`label:${label.name}`)
     await ctx.put('core/labels', { id: labelId, ...label, scope: 'personal', user })
+    const secondId = ctx.id(`label:${second.name}`)
+    await ctx.put('core/labels', { id: secondId, ...second, scope: 'personal', user })
     for (let number = 1; number <= count; number += 1) {
         const id = ctx.id(`contact:crowd${number}`)
         await ctx.put('contacts/contacts', {
@@ -54,6 +56,13 @@ async function putCrowdedLabel(ctx: SeedContext) {
         await ctx.put('core/label_assignments', {
             id: ctx.id(`assignment:crowd${number}`),
             label: labelId,
+            user,
+            collection: 'contacts/contacts',
+            record_id: id,
+        })
+        await ctx.put('core/label_assignments', {
+            id: ctx.id(`assignment:second:crowd${number}`),
+            label: secondId,
             user,
             collection: 'contacts/contacts',
             record_id: id,

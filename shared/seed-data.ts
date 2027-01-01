@@ -312,11 +312,15 @@ export const PAGED = {
 
 export const pagedName = (number: number) => `Paged${String(number).padStart(3, '0')}`
 
-/** A user of `test-contacts-pages` with a label of more contacts than the label view shows. */
+/**
+ * A user of `test-contacts-pages` with two labels on each of more contacts than the label view shows. No contact name
+ * has a word of a label name.
+ */
 export const CROWDED = {
     email: 'crowd@tinycld.org',
     count: 960,
-    label: { name: 'Crowd', color: '#43a047' },
+    label: { name: 'Green team', color: '#43a047' },
+    second: { name: 'Night shift', color: '#3949ab' },
 } as const
 
 /** The contacts of a second book of `user@tinycld.org`, only in the environment `test-lists`. */
