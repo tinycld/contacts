@@ -1,28 +1,7 @@
 {
     "name": "@tinycld/contacts",
-    "version": "0.5.2",
+    "version": "1.0.0",
     "private": true,
-    "type": "module",
-    "exports": {
-        "./package.json": "./package.json",
-        "./manifest": "./manifest.ts",
-        "./types": "./tinycld/contacts/types.ts",
-        "./collections": "./tinycld/contacts/collections.ts",
-        "./automation": "./tinycld/contacts/automation.ts",
-        "./screens/*": "./tinycld/contacts/screens/*.tsx",
-        "./seed": "./tinycld/contacts/seed.ts",
-        "./sidebar": "./tinycld/contacts/sidebar.tsx",
-        "./hooks/*": "./tinycld/contacts/hooks/*.ts",
-        "./components/*": "./tinycld/contacts/components/*.tsx",
-        "./search-adapter": "./tinycld/contacts/search-adapter.ts"
-    },
-    "scripts": {
-        "typecheck": "tinycld-pkg typecheck",
-        "test": "tinycld-pkg test",
-        "test:e2e": "tinycld-pkg test:e2e",
-        "check": "tinycld-pkg check"
-    },
-    "devDependencies": {
-        "@tinycld/package-scripts": "*"
-    }
+    "license": "AGPL-3.0-only",
+    "type": "module"
 }

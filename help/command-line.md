@@ -6,9 +6,7 @@ order: 120
 ---
 
 The `tinycld` command line tool includes a `contacts` command group when the
-Contacts package is installed. To download the tool and log in, see
-[Command line tool](help://core:command-line). Everything below assumes you
-are logged in.
+Contacts package is installed. Everything below assumes you are logged in.
 
 Contacts are addressed by id. Ids are shown in the last column of `list`,
 `search`, and `show`.
