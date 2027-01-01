@@ -1,42 +1,63 @@
 ---
 title: Getting started with Contacts
-summary: A quick tour of your contact list and the Directory
+summary: A short tour of your contact list and the Directory
 tags: [intro, basics, tour]
 order: 10
 ---
 
 ## What Contacts is
 
-Contacts is your personal address book on this server. Every contact you create is **yours** — not visible to anyone else with an account here. Each person on the server has their own private address book.
+Contacts holds your own address books. Only you see your contacts in Contacts and
+over CardDAV. An owner or an admin does not see them there. A rule of the
+organization can see them. See [Contact rules](help://contacts:rules).
 
-If your account is suspended, you lose access to your contacts (in the app, over CardDAV, and from the command line) until an owner or admin re-enables it. The contacts themselves are kept.
+When an admin removes your account and gives your work to a person, your address
+books go to that person. If the admin keeps your work instead, no person can open
+your contacts.
 
-The same contacts are also available through CardDAV, so you can read and write them from Apple Contacts, GNOME Contacts, Thunderbird, DAVx5, or any other CardDAV client.
+While your account is disabled, you cannot sign in, and your devices cannot sync.
+Your contacts stay.
+
+You can also use your contacts in the address book app of a phone or computer.
+See [CardDAV](help://contacts:carddav).
 
 ## The sidebar
 
-- **+ Create contact** — opens the new-contact form.
-- **Contacts** — your full address book, with a count.
-- **Favorites** — only the contacts you've starred.
-- **Directory** — *people on this server* (everyone with an account), not your contacts. Useful for seeing roles and finding someone's email. See [Directory](help://contacts:directory).
-- **Deleted** — soft-deleted contacts, recoverable for as long as you keep them. See [Favorites, deletion, and restore](help://contacts:favorites-and-deletion).
-- **Labels** — colored tags you can apply to contacts. Same label system used by other packages. See [Labels](help://contacts:labels).
+- **+ Create contact** opens the form of a new contact.
+- **Contacts** shows all your contacts.
+- **Favorites** shows the contacts with a star.
+- **Directory** shows the people of your organization. See
+  [Directory](help://contacts:directory).
+- **Deleted** shows deleted contacts. See
+  [Favorites, deletion, and restore](help://contacts:favorites-and-deletion).
+- **Address books** shows when you have more than one book.
+- **Labels** shows your labels. See [Labels](help://contacts:labels).
+- **Connect a device** opens the help about CardDAV.
 
 ## The contact list
 
-The list sorts by name. To reverse the order on a desktop, click the **Name** column header. At phone width, tap the sort button next to the search box, then choose **First name** or **Last name** in the **Sort by** menu. Choose the same item again to reverse the order. The list shows at most 950 contacts. In the list of all contacts, a search of 2 or more characters looks in all your contacts. A label with more than 950 contacts shows only a part of them, and a search in that label finds only these. TinyCld keeps your sort choice for your next visit. Search results have your sort order.
+The list sorts by name:
 
-In the phone app, pull the list down to load all data again. A web browser at phone width does not have this gesture.
+- In a wide window, choose the **Name** column head to sort by first name.
+  Choose it again to reverse the order.
+- At phone width, choose the sort button, then **First name** or **Last name**.
+  Choose the same item again to reverse the order.
 
-## A contact record
+The app keeps your choice.
 
-Each contact has: first name, last name, company, job title, email, phone, notes, and a favorite flag. It needs a first name, a last name or a company. A contact from a phone that has only a full name keeps that name until you enter a first or a last name. Behind the scenes each contact also gets a stable `UID` so re-imports from Google Takeout or other CardDAV clients deduplicate cleanly instead of creating copies.
+The list shows the first 950 contacts. To find other contacts, use the
+[search](help://contacts:search) or a filter.
 
-## Where to go next
+## A contact
 
-- [Adding contacts](help://contacts:adding-contacts) — the new-contact form
-- [Search](help://contacts:search) — finding people fast, from the list or the `/` palette
-- [Labels](help://contacts:labels) — colored tags
-- [CardDAV](help://contacts:carddav) — connecting Apple Contacts, GNOME, Thunderbird, DAVx5
-- [Importing from Google](help://contacts:importing) — bringing your existing contacts in
-- [Contacts from the command line](help://contacts:command-line) — scripting, vCard export and import
+A contact has a first name, last name, company, job title, email, phone, notes and
+a star. It needs a first name, a last name or a company. A contact from a phone
+that has only a full name keeps that name until you enter a first or a last name.
+
+## Next steps
+
+- [Adding contacts](help://contacts:adding-contacts)
+- [Search](help://contacts:search)
+- [Labels](help://contacts:labels)
+- [CardDAV](help://contacts:carddav)
+- [Contacts from the command line](help://contacts:command-line)

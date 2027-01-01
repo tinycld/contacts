@@ -1,41 +1,43 @@
 ---
 title: Editing a contact
-summary: Opening a contact and changing its fields
+summary: Open a contact and change its fields
 tags: [edit, update, modify]
 order: 30
 ---
 
-## Opening a contact
+## To change a contact
 
-Click any row in the Contacts list. You can also press **j** / **k** to move between rows and **Enter** to open the focused one.
+1. Choose the contact in the list. With the keyboard, press `j` or `k`, then `↵`.
+2. Change the fields.
+3. Choose **Save**, or press ⌘↵.
 
-## What you can edit
+A contact needs a first name, a last name or a company. A contact from a phone
+that has only a full name keeps that name until you enter a first or a last name.
+A company alone does not change it.
 
-The detail screen exposes every editable field of the contact: first name, last name, company, job title, email, phone, and notes. The **star** in the header marks the contact as a favorite — it toggles on its own, independently of the form's **Save**.
+The star at the top marks the contact as a favorite. It saves at once. The labels
+save at once too. See [Labels](help://contacts:labels).
 
-You also see the contact's **labels** above the form — click the labels area to add or remove labels. See [Labels](help://contacts:labels).
+TinyCld does not change the UID. A device can change it.
 
-## Saving
+## When the contact changes while it is open
 
-Edits commit when you click **Save**. The contact updates immediately for you and propagates to other sessions (and CardDAV clients) within seconds via real-time updates.
+Changes from other sessions and devices come into the form. Your typed text stays.
 
-If a field validates (e.g. an invalid email format), the form highlights it before saving and the **Save** button stays disabled.
+If another person or session changed a field that you also changed, a note shows
+beside the field: **Another person changed this to …**. If you choose **Save**,
+your value replaces the other value.
 
-## Returning to the list
+If the contact is deleted, the page says **This contact is not there any more**.
+If you typed text, it stays on the screen. **Save** then says **Another person
+deleted this. Your changes were not saved.**
 
-The back arrow at the top-left returns to wherever you came from — the main list, Favorites, a label view, or the Deleted bin.
+## To delete a contact
 
-## Deleting from the detail screen
-
-There is no delete button on the detail screen. To delete a contact, go back to the list:
-
-- On a desktop, point to the row and choose **Delete**.
-- In the phone app, swipe the row and tap **Delete**.
-
-In a browser at phone width, the list has no delete action for a contact. To delete one there, make the window wider. See [Favorites, deletion, and restore](help://contacts:favorites-and-deletion).
+The page of a contact has no delete button. Delete the contact from the list. See
+[Favorites, deletion, and restore](help://contacts:favorites-and-deletion).
 
 ## See also
 
 - [Adding contacts](help://contacts:adding-contacts)
 - [Labels](help://contacts:labels)
-- [Favorites and deletion](help://contacts:favorites-and-deletion)

@@ -14,7 +14,7 @@ import type { SortField } from '../lib/sort'
 import { useContactsUIStore } from '../stores/contacts-ui-store'
 import { OpenSidebarButton } from './OpenSidebarButton'
 
-// `lib/sort.ts` says why only the names sort
+// `lib/sort.ts` says why only the names sort (G195)
 const SORT_OPTIONS: readonly { field: SortField; label: string }[] = [
     { field: 'first_name', label: 'First name' },
     { field: 'last_name', label: 'Last name' },

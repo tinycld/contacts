@@ -13,8 +13,8 @@ import type { ContactSource } from './use-contacts'
 /**
  * The contacts of a label, up to `MOST_ROWS` of them, filtered and searched on the device. It has no pages. The label is
  * on the assignment, which the server cannot filter contacts by. So a `left` join from the contacts reads page after page
- * of all contacts. Ferrobase: an ordered live read stops at 1,000 rows. So the query reads the first assignments by id,
- * and one more. The order by name is only among these rows.
+ * of all contacts (G196). Ferrobase: an ordered live read stops at 1,000 rows (G194). So the query reads the first
+ * assignments by id, and one more. The order by name is only among these rows.
  */
 export function useLabelContacts(
     { view, isFavorite, bookId }: ContactScope,

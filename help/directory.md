@@ -1,35 +1,34 @@
 ---
 title: The Directory
-summary: Browsing everyone who has an account on this server
+summary: See the people of your organization
 tags: [directory, people, accounts]
 order: 70
 ---
 
 ## What the Directory is
 
-The **Directory** view (sidebar → Directory) shows the owners, admins, and members on this server — not your personal contacts. It's the answer to "who else is here?"
+To see the people of your organization, choose **Directory** in the sidebar. It
+shows the owners, admins and members. It does not show guests or disabled
+accounts.
 
-It does not pull from your contact list. People appear here because they have an account on this server, whether or not you have them in Contacts.
+The Directory does not use your contacts. A person is there because of their
+account.
 
 ## What each card shows
 
-- The initials of the person on a colored circle.
-- Name.
-- Email address. A guest who has access to Contacts sees no email addresses.
+- The initials of the person.
+- The name.
+- The email address. A guest sees no email addresses.
 
-Guests and suspended accounts do not show in the Directory. Owners and admins see the role of each person under **Settings → Members**.
+## To search the Directory
 
-## Searching the Directory
+If the Directory has more than five people, a search box shows at the top. Type a
+part of a name or of an email address.
 
-When the Directory has more than five people, a search box shows at the top. It filters by name or email — substring match, no prefix needed. This box only filters the Directory; it isn't the contact search, and the cross-app search palette doesn't include the Directory.
+## To add a person to your contacts
 
-## Adding someone from the Directory to your contacts
-
-The Directory is read-only — it doesn't include a "Save to Contacts" action. To add a person to your personal address book, copy their email or name and use **+ Create contact**.
-
-## Privacy
-
-Everyone with an account on this server can see the Directory. Your personal contacts are never shown here — they stay private to you.
+The Directory has no button for this. Choose **+ Create contact** and type the
+name and email address.
 
 ## See also
 

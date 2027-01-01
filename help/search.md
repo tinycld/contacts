@@ -1,53 +1,50 @@
 ---
 title: Searching contacts
-summary: Finding the right person across every field
-tags: [search, find, filter, fts]
+summary: Find a contact by name, email, phone, company, job title or notes
+tags: [search, find, filter]
 order: 60
 ---
 
 ## To search
 
-The search box sits at the top of the Contacts list. Type and matches appear as you type — no Enter required.
+Type in the search box at the top of the contact list. Type at least 2
+characters. Results come while you type.
 
-Contacts also appear in the cross-app search palette: press `/` anywhere in the app to open it. From inside Contacts it opens already scoped to contacts; from elsewhere, type `contacts:` to add a scope chip, or leave the chip off to search every package at once. Selecting a result opens that contact. See [Searching across packages](help://core:search) for the palette's full grammar.
+The search looks at:
 
-The Contacts list's search box, the palette, and `tinycld contacts search` on the command line all query the same search index through the same endpoint, so a term that finds someone in one finds them in all three.
+- Name
+- Email
+- Phone
+- Company
+- Job title
+- Notes
 
-Search runs across:
+A contact must have each word that you type. The last word can be the start of a
+word: `joh` finds `Johnson`. Type the other words in full.
 
-- **First name**
-- **Last name**
-- **Email**
-- **Company**
-- **Phone**
-- **Notes** (HTML formatting is stripped before indexing, so plain text matches work)
+## The results
 
-The search is **prefix-aware**: typing `joh` matches `john`, `johnson`, `johansson` — anything starting with `joh`. You don't need to type a complete word.
+The results have the order of the list. The best match is not first.
 
-## Multiple terms
+Outside a label view, the list shows at most 200 results. If there are more, a
+message says so. Type more to get fewer results. If your words are in too many
+contacts, the app says **Type more to narrow the search.**
 
-Type more than one word and every term must match somewhere in the contact. For example, `john acme` finds people whose record contains both `john` and `acme` (typically John from Acme Inc.).
+## Search in a view
 
-Words are independent — they don't need to be in a particular order or adjacent.
+- In **Favorites** or an address book, the search looks only there.
+- In **Deleted**, the search finds deleted contacts. In other views, it does not.
+- In a label view, the search looks only in the contacts that the list shows, up
+  to 950. One character is sufficient there. See [Labels](help://contacts:labels).
 
-## What's NOT searched
+The search does not look at label names. To see a label, choose it in the sidebar.
 
-Some things aren't part of the search index:
+## One character
 
-- **Labels** — to filter by label, click the label in the sidebar.
-- **Favorite flag** — to see only favorites, click **Favorites** in the sidebar.
-- **Job title** — the title field is not indexed for search.
-- **Deleted contacts** — soft-deleted contacts are excluded from search results (in the list, the palette, and the command line). To search inside Deleted, open the Deleted view from the sidebar — its search box filters that view on your device rather than asking the server.
-
-You can combine sidebar views with search: click **Favorites** then type to search only within your starred contacts. (When the search box has 2+ characters, results come from the server, scoped to non-deleted contacts; the sidebar's Favorites / label filters then narrow the result set client-side.)
-
-## How the index stays current
-
-The search index is updated automatically as contacts change. New contacts are searchable the moment you click Save; edits propagate within the same request. There's no manual reindex needed.
+Outside a label view, with one character, a short list that is fully loaded gets
+shorter. In a long list, the app says **Type at least 2 characters to search.**
 
 ## See also
 
-- [Searching across packages](help://core:search)
-- [Contacts from the command line](help://contacts:command-line)
 - [Labels](help://contacts:labels)
 - [Favorites and deletion](help://contacts:favorites-and-deletion)

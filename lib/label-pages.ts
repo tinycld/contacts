@@ -7,7 +7,7 @@ import { MOST_ROWS, PAGE_SIZE } from './list-pages'
 
 type Assignments = FerrobaseCollection<typeof coreSchema.label_assignments>
 
-/** The most ids of one `inArray`: a limit of Ferrobase. */
+/** The most ids of one `inArray`: a limit of Ferrobase (G196). */
 const MOST_IDS = 100
 
 /** The pages of the longest list. */
@@ -25,7 +25,7 @@ export function labelPagesOf(ids: readonly string[]) {
 
 /**
  * The assignments of the user that give the chips of one page. The ids go in two groups, because one group holds at most
- * `MOST_IDS`. A filter of Ferrobase holds at most 256 nodes, and this one of a page of 190 ids has about 202.
+ * `MOST_IDS`. A filter of Ferrobase holds at most 256 nodes, and this one of a page of 190 ids has about 202 (G196).
  */
 export function labelsOfPage(
     q: InitialQueryBuilder,

@@ -1,28 +1,29 @@
 ---
 title: Keyboard shortcuts
-summary: Navigating Contacts without a mouse
+summary: Use Contacts with the keyboard
 tags: [shortcuts, keyboard, hotkeys]
 order: 100
 ---
 
-## Jumping to Contacts
+## To open Contacts
 
-From anywhere in the app, press **t** then **o** to jump to Contacts. (The single-key shortcut **o** also works once you're inside the package.)
+Press `t`, then `o`. The keys work on each page of the app. They do nothing while
+a dialog, a drawer or a menu is open, or while you type in a field.
 
-## In the Contacts list
+## In the contact list
 
 | Shortcut | Action |
 |---|---|
-| **j** | Move focus to the next row |
-| **k** | Move focus to the previous row |
-| **Enter** | Open the focused contact |
-| **c** | Create a new contact |
+| `j` | Go to the next contact |
+| `k` | Go to the previous contact |
+| `↵` | Open the contact. Not in **Deleted** |
+| `c` | Create a contact |
 
-The focus indicator only appears after you've used `j` or `k` — until then, rows render without a focus ring. This avoids a stray highlight when you arrive from a click.
+The list marks a row after you press `j` or `k`.
 
-## Search
+## In the form of a contact
 
-The search box is just a regular text input — click into it (or tab in) and type. There's no dedicated shortcut to focus it. **Esc** clears the search.
+Press ⌘↵ to save. This also works while you type in a field.
 
 ## See also
 

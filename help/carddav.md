@@ -1,113 +1,83 @@
 ---
-title: Connecting an address book client (CardDAV)
-summary: Sync your contacts with Apple Contacts, GNOME Contacts, Thunderbird, or DAVx5
+title: Connecting an address book app (CardDAV)
+summary: Sync your contacts with the address book of a phone or computer
 tags: [carddav, sync, apple-contacts, davx5, thunderbird, gnome]
 order: 80
 ---
 
-## What CardDAV gives you
+## What you need
 
-CardDAV is a standard for syncing address books. Once you connect a CardDAV client to TinyCld, your contacts:
+- The address: `https://{{server-host}}/dav/`
+- Your user name: the email address of your account.
+- A password: make an [app password](help://core:security-app-passwords).
 
-- Stay in sync — adding a contact on your phone shows up in the web UI within seconds, and vice versa.
-- Are usable offline (most clients cache locally).
-- Become available to anything on your OS that reads the system address book — Mail, Messages, autocomplete in any app.
+Some apps need only the server name, `{{server-host}}`.
 
-Your TinyCld contacts and your client's contacts merge into a single address book.
+## Apple Contacts on macOS
 
-## The connection URL
+1. In **Contacts**, open the account settings and add an account.
+2. Choose another contacts account of the type **CardDAV**.
+3. Type your email, the app password and the server `{{server-host}}`.
 
-The CardDAV endpoint is at:
+## iPhone and iPad
 
-```
-https://{{server-host}}/dav/contacts/
-```
-
-Authentication is HTTP Basic using your TinyCld username, and your password. If you turned on [two-step verification](help://core:security-mfa), use an [app password](help://core:security-app-passwords) instead: your account password no longer works in these apps. Your contacts are exposed as a single address book at `/dav/contacts/u/ab/default/`. There's also a `/.well-known/carddav` URL that redirects to the right place, which most clients auto-discover.
-
-If you connected a client before, with the address `https://{{server-host}}/contacts/`, you do not need to change it: that address still works.
-
-## Connecting Apple Contacts (macOS)
-
-1. Open **Contacts**.
-2. Choose **Contacts → Settings → Accounts → +**.
-3. Pick **Other Contacts Account…**, click **Continue**.
-4. Choose Account Type: **CardDAV**.
-5. Username: your TinyCld username.
-6. Password: your TinyCld password.
-7. Server address: `{{server-host}}` (no `https://`, no path — Apple Contacts auto-discovers via `/.well-known/carddav`).
-8. Click **Sign In**.
-
-Your TinyCld contacts appear as a new group in the sidebar. New contacts you add to that group sync back to TinyCld.
-
-## Connecting Apple Contacts (iOS / iPadOS)
-
-1. **Settings → Contacts → Accounts → Add Account → Other → Add CardDAV Account**.
+1. In **Settings**, add a contacts account of the type **CardDAV**.
 2. Server: `{{server-host}}`.
-3. User Name: your TinyCld username.
-4. Password: your TinyCld password.
-5. Description: anything you like (e.g. "TinyCld").
-6. Tap **Next** — iOS validates and finishes setup.
+3. Type your email and the app password.
 
-The account also exposes your contacts to Mail, Messages, and the system contact picker.
+## Android with DAVx5
 
-## Connecting DAVx5 (Android)
+1. In DAVx5, add an account with a URL and a user name.
+2. Base URL: `https://{{server-host}}/dav/`.
+3. Type your email and the app password.
+4. Turn on the address books that you want to sync.
 
-DAVx5 is the standard third-party CardDAV/CalDAV client for Android.
+## Thunderbird and GNOME
 
-1. Open **DAVx5** and tap **+ Add account**.
-2. Choose **Login with URL and user name**.
-3. Base URL: `https://{{server-host}}/dav/contacts/`.
-4. User name: your TinyCld username.
-5. Password: your TinyCld password.
-6. Tap **Login**, then **Create account**.
-7. After it syncs, open the account's **CARDDAV** tab and enable the TinyCld address book.
+Add a CardDAV address book. Use the address `https://{{server-host}}/dav/`, your
+email and the app password.
 
-DAVx5 exposes the contacts to Android's system address book; any contacts app picks them up.
+## Address books
 
-## Connecting Thunderbird
+The app on your device can have more than one address book. TinyCld shows the
+contacts of all your books in one list. The sidebar also shows each book.
 
-1. **Address Book → File → New → CardDAV Address Book**.
-2. User name: your TinyCld username.
-3. Location: `https://{{server-host}}/dav/contacts/`.
-4. Click **Continue**, enter your password when prompted.
-5. Tick the TinyCld address book to subscribe to it.
-6. Click **Continue**, then **Done**.
+**If you delete an address book, on a device or in TinyCld, its contacts are
+removed for good. They do not come back, and they do not go to Deleted.** You
+cannot delete your default address book.
 
-## Connecting GNOME Contacts / Evolution
+To delete a book in TinyCld, choose it in the sidebar, then choose **Delete
+address book**.
 
-1. Open **Evolution** (or **GNOME Online Accounts** in Settings).
-2. **Edit → Accounts → Add → CardDAV**.
-3. URL: `https://{{server-host}}/dav/contacts/`.
-4. Username: your TinyCld username.
-5. Password: your TinyCld password.
-6. Click **Find** to discover the address book(s), then check the ones you want.
+## What syncs
 
-GNOME Contacts reads from Evolution's address book, so the contacts appear there automatically.
-
-## What's synced
-
-Per-field mapping between TinyCld and CardDAV:
-
-| TinyCld field | vCard field |
+| TinyCld | vCard |
 |---|---|
-| First name + Last name | `N`, `FN` |
-| Email | `EMAIL` (one) |
-| Phone | `TEL` (one) |
+| First name, last name | `N`, `FN` |
+| Email | `EMAIL` |
+| Phone | `TEL` |
 | Company | `ORG` |
 | Job title | `TITLE` |
 | Notes | `NOTE` |
-| vcard_uid | `UID` |
+| UID | `UID` |
 
-**Not synced**: the favorite flag and labels are TinyCld-side metadata that doesn't map to vCard. Starring a contact via the web UI won't show up in Apple Contacts.
+The star and the labels do not sync.
 
-**Deleted contacts**: when you delete a contact in your CardDAV client, TinyCld moves it to **Deleted**, where you can restore it. A contact in **Deleted** does not sync: your client drops it at the next sync and cannot open or edit it. To get it back on your devices, restore it in TinyCld.
+A device can send a photo or more than one email and phone. These stay on the
+device and in the card, but TinyCld does not show them. It shows the preferred
+email and phone, or else the first.
 
-If your CardDAV client supports multiple emails or phones per contact, only the first of each is written back into TinyCld — TinyCld stores one of each.
+If you remove a value on a device, TinyCld removes it too.
 
-**Emptied fields**: if you empty a field in your CardDAV client (for example, you remove the last name), TinyCld keeps its value. To clear a field, edit the contact in TinyCld.
+A contact from a phone can have only a full name. It keeps that name until you
+enter a first or a last name in TinyCld.
+
+## Delete a contact on a device
+
+The contact moves to **Deleted** in TinyCld. A contact in **Deleted** does not
+sync. To get it back on your devices, restore it in TinyCld. See
+[Favorites, deletion, and restore](help://contacts:favorites-and-deletion).
 
 ## See also
 
-- [Importing from Google](help://contacts:importing)
 - [Getting started](help://contacts:getting-started)

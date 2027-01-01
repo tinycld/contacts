@@ -12,6 +12,7 @@ import {
     TEST_COLLABORATOR_EMAIL,
     TEST_COLLABORATOR_PASSWORD,
     test,
+    watchSaves,
 } from '@tinycld/core/e2e-helpers'
 import { heading, openContacts, openSidebar, row, sidebar } from './helpers'
 
@@ -81,7 +82,7 @@ test('a user whose access becomes full makes a contact with no reload', async ({
     newMember,
 }) => {
     const account = await newMember('guest')
-    const saves = watchRecordWrites(page)
+    const saves = watchSaves(page)
     await login(page)
     await openMembers(page)
     await (await findMember(page, account.email)).click()
@@ -89,7 +90,7 @@ test('a user whose access becomes full makes a contact with no reload', async ({
     await expect(level('default')).toBeChecked()
     await level('readonly').click()
     // The radio shows the new level before the server has it
-    await expect.poll(() => saves.count).toBe(1)
+    await expect.poll(() => saves.length).toBe(1)
 
     const context = await browser.newContext()
     const person = await context.newPage()
@@ -105,23 +106,6 @@ test('a user whose access becomes full makes a contact with no reload', async ({
     await expect(heading(person, 'Contacts (1)')).toBeVisible()
     await context.close()
 })
-
-/** The number of writes that the server accepted from the page. Call it before the first of them. */
-function watchRecordWrites(page: Page) {
-    const saves = { count: 0 }
-    const sent = new Set<string>()
-    page.on('websocket', socket => {
-        socket.on('framesent', ({ payload }) => {
-            const { t, id } = JSON.parse(String(payload))
-            if (t === 'write') sent.add(id)
-        })
-        socket.on('framereceived', ({ payload }) => {
-            const { t, id, ok } = JSON.parse(String(payload))
-            if (t === 'writeResult' && ok && sent.has(id)) saves.count += 1
-        })
-    })
-    return saves
-}
 
 test.describe('on a phone', () => {
     test.use({ viewport: PHONE, hasTouch: true })
