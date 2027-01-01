@@ -5,7 +5,7 @@ import { PageLoading } from '@tinycld/core/client/components/PageLoading'
 import { SwipeableRowProvider } from '@tinycld/core/client/components/SwipeableRow'
 import { useBreakpoint } from '@tinycld/core/client/components/workspace/use-breakpoint'
 import { Button, ButtonText } from '@tinycld/core/client/ui/button'
-import { Text, View } from 'react-native'
+import { Platform, Text, View } from 'react-native'
 import type { ContactList } from '../hooks/use-contact-list'
 import { openNewContact } from '../lib/contacts-href'
 import type { SortField } from '../lib/sort'
@@ -18,12 +18,20 @@ const COLUMNS: { label: string; flex: number; sortField?: SortField }[] = [
     { label: 'Phone', flex: 1 },
 ]
 
+// Above 10,000 contacts "Try again" does not always help: see the long list limits in README
+const WAY_OUT =
+    Platform.OS === 'web'
+        ? 'If this does not help, reload the page.'
+        : 'If this does not help, close the app and open it again.'
+const LIST_FAILED = `Your contacts did not load. ${WAY_OUT}`
+const NEXT_PAGE_FAILED = `More contacts did not load. ${WAY_OUT}`
+
 export function ContactListBody({ list }: { list: ContactList }) {
     if (list.isTooWide) return <EmptyState message="Type more to narrow the search." />
     if (list.isError) {
         return (
             <EmptyState
-                message="Your contacts did not load."
+                message={LIST_FAILED}
                 action={{ label: 'Try again', onPress: list.retry }}
             />
         )
@@ -119,7 +127,7 @@ function NextPageFailure({ list }: { list: ContactList }) {
     if (!list.isNextFailed) return null
     return (
         <View className="flex-row flex-wrap items-center justify-center gap-2 py-3">
-            <Text className="text-sm text-muted-foreground">More contacts did not load.</Text>
+            <Text className="text-sm text-muted-foreground">{NEXT_PAGE_FAILED}</Text>
             <Button variant="outline" size="sm" onPress={list.loadMore}>
                 <ButtonText>Try again</ButtonText>
             </Button>

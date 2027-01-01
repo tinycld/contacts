@@ -112,7 +112,10 @@ async function refuseNextReads(page: Page) {
 test('a next page that the server refuses says so, and the rows stay', async ({ page }) => {
     const server = await refuseNextReads(page)
     await openPaged(page)
-    const failure = page.getByText('More contacts did not load.', { exact: true })
+    const failure = page.getByText(
+        'More contacts did not load. If this does not help, reload the page.',
+        { exact: true }
+    )
     await rows(page).first().hover()
     await expect(async () => {
         await page.mouse.wheel(0, 4000)
