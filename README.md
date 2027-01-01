@@ -22,6 +22,7 @@ This is a feature package. It lives in `packages/contacts/` of a TinyCld clone. 
 |---|---|
 | `manifest.ts` | Name, version, peers, navigation entry and client slots |
 | `schema.ts` | The two collections, their rules and their search index |
+| `schema/` | The copy of the read rule of core for the access level |
 | `migrations/` | The database migrations |
 | `seed.ts` | Sample data, and the data of the test environments |
 | `server/` | Server code: hooks, the `contacts.openBook` function, automation, audit, access, the address lookup and the CardDAV entry. Its tests are beside the modules |
@@ -42,7 +43,7 @@ Two collections:
 - `books`: an address book. It has an `owner`, a `name` and a `description`. Each user with write access has one default book (`default_for`).
 - `contacts`: a contact in a book. It has a name (`first_name`, `last_name`, `full_name`), `email`, `phone`, `company`, `job_title`, `notes`, `favorite`, `kind` (a person or a group), `uid` and `deleted_at`.
 
-Only the owner of a book reads and writes the book and its contacts. A rule of the organization is the exception: see "Rules". A user with read-only access cannot write. When an admin removes a user and gives their work to another user, the books go to that user.
+Only the owner of a book reads and writes the book and its contacts. A rule of the organization is the exception: see "Rules". A user with read-only access cannot write. A user with the access **None** reads and writes nothing, also not over CardDAV (`schema/package-level.ts`, a copy of the file of core). When an admin removes a user and gives their work to another user, the books go to that user.
 
 Some fields are for the server:
 

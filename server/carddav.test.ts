@@ -156,12 +156,16 @@ const contactOf = async (id: string) => (await server.records.get(CONTACTS, id))
 
 const webEdit = (phone: Phone, id: string, set: Row) => update(phone, CONTACTS, id, set)
 
+const syncRequest = (phone: Phone, token: string) =>
+    xml(
+        phone,
+        'REPORT',
+        bookPath(phone),
+        `<?xml version="1.0"?><D:sync-collection xmlns:D="DAV:"><D:sync-token>${token}</D:sync-token><D:sync-level>1</D:sync-level><D:prop><D:getetag/></D:prop></D:sync-collection>`
+    )
+
 async function sync(phone: Phone, token = '') {
-    const body = `<?xml version="1.0"?><D:sync-collection xmlns:D="DAV:"><D:sync-token>${token}</D:sync-token><D:sync-level>1</D:sync-level><D:prop><D:getetag/></D:prop></D:sync-collection>`
-    const answer = await dav(phone, 'REPORT', bookPath(phone), {
-        headers: { 'content-type': 'application/xml' },
-        body,
-    })
+    const answer = await syncRequest(phone, token)
     expect(answer.status, answer.text).toBe(207)
     const next = /<D:sync-token>([^<]+)<\/D:sync-token>/.exec(answer.text)?.[1]
     if (next === undefined) throw new Error(`no sync token in ${answer.text}`)
@@ -509,28 +513,44 @@ describe('the access', () => {
         expect(await contactOf(id)).toMatchObject({ book: member.book })
     })
 
-    // As in the app (CONVERSION.md "Package access"): the guard refuses the writes, and the rules of the schema decide
-    // the reads. So the level `none` does not hide the own rows, also from a phone
-    test('a user with no access to contacts still reads the own book by CardDAV and writes nothing', async () => {
+    // The read rules have the level, and `dav` reads as the user. So a phone gets no book and no card
+    test('a user with no access to contacts gets no book and no card by CardDAV, and writes nothing', async () => {
         const member = await newPhone('member')
         const { uid, path, id } = await fromPhone(member)
+        const before = await sync(member)
+        expect(before.text).toContain(path)
+        const level = newId()
         await insert(owner, 'core/org_pkg_access', {
-            id: newId(),
+            id: level,
             user: member.id,
             pkg: 'contacts',
             access: 'none',
         })
-        const listed = await dav(member, 'PROPFIND', bookPath(member), { headers: { depth: '1' } })
-        expect(listed.status, listed.text).toBe(207)
-        expect(listed.text).toContain(path)
-        const read = await dav(member, 'GET', path)
-        expect(read.status, read.text).toBe(200)
-        expect(read.text).toContain('FN:Ada Byron')
+        const home = await dav(member, 'PROPFIND', `${homeOf(member)}contacts/`, {
+            headers: { depth: '1' },
+        })
+        expect(home.text).not.toContain(member.book)
+        const answers = [
+            await dav(member, 'PROPFIND', bookPath(member), { headers: { depth: '1' } }),
+            await multiget(member, bookPath(member), path),
+            await dav(member, 'GET', path),
+            await syncRequest(member, ''),
+            await syncRequest(member, before.token),
+        ]
+        for (const answer of answers) {
+            expect(answer.status, answer.text).toBe(404)
+            expect(answer.text).not.toContain('Ada')
+        }
         const changed = await put(member, path, adaCard(uid).replace('+44 1', '+44 9'))
-        expect(changed.status, changed.text).toBe(403)
+        expect(changed.status, changed.text).toBeGreaterThanOrEqual(400)
         const removed = await dav(member, 'DELETE', path)
-        expect(removed.status, removed.text).toBe(403)
+        expect(removed.status, removed.text).toBeGreaterThanOrEqual(400)
         expect(await contactOf(id)).toMatchObject({ phone: '+44 1', deleted_at: null })
+
+        // The token of before the level works again
+        await server.records.delete('core/org_pkg_access', level)
+        expect((await dav(member, 'GET', path)).text).toContain('FN:Ada Byron')
+        await sync(member, before.token)
     })
 
     test('an app password for mail gives no access', async () => {

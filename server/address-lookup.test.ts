@@ -58,7 +58,15 @@ function appWithProbe() {
         cpSync(join(root, path), join(app, path), { recursive: true })
     }
     const copy = join(app, 'packages/contacts')
-    const parts = ['manifest.ts', 'package.json', 'schema.ts', 'server', 'shared', 'migrations']
+    const parts = [
+        'manifest.ts',
+        'package.json',
+        'schema.ts',
+        'schema',
+        'server',
+        'shared',
+        'migrations',
+    ]
     for (const part of parts) {
         cpSync(join(root, 'packages/contacts', part), join(copy, part), { recursive: true })
     }
@@ -178,4 +186,40 @@ test('not a deleted one', async () => {
     expect(await isKnown(member, 'gone@example.test')).toBe(true)
     await update(member, CONTACTS, String(id), { deleted_at: Date.now() })
     expect(await isKnown(member, 'gone@example.test')).toBe(false)
+})
+
+const refuse = (user: { id: string }) =>
+    server.records.create('core/org_pkg_access', {
+        id: newId(),
+        user: user.id,
+        pkg: 'contacts',
+        access: 'none',
+    })
+
+// The lookup reads with full authority, so no read rule holds the level back
+test('nothing for a person with the level none', async () => {
+    const member = await newMember()
+    await addOf(member, 'hidden@example.test')
+    expect(await isKnown(member, 'hidden@example.test')).toBe(true)
+    const row = await refuse(member)
+    expect(await isKnown(member, 'hidden@example.test')).toBe(false)
+    await server.records.delete('core/org_pkg_access', String(row.id))
+    expect(await isKnown(member, 'hidden@example.test')).toBe(true)
+})
+
+// A guest can have a book from the offboard of a person, and reads it with no row
+test('a guest with no row is answered, and one with the level none is not', async () => {
+    const guest = await clients.signIn('guest')
+    const book = { id: newId(), owner: guest.id, name: 'Handed over' }
+    await server.records.create('contacts/books', book)
+    await server.records.create(CONTACTS, {
+        id: newId(),
+        book: book.id,
+        first_name: 'Ada',
+        uid: newId(),
+        email: 'kept@example.test',
+    })
+    expect(await isKnown(guest, 'kept@example.test')).toBe(true)
+    await refuse(guest)
+    expect(await isKnown(guest, 'kept@example.test')).toBe(false)
 })

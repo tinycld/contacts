@@ -18,6 +18,10 @@ your contacts.
 While your account is disabled, you cannot sign in, and your devices cannot sync.
 Your contacts stay.
 
+An owner or an admin can set your access to Contacts to **None**. You then cannot
+open or read your contacts, and your devices get none of them over CardDAV. Your
+contacts stay.
+
 You can also use your contacts in the address book app of a phone or computer.
 See [CardDAV](help://contacts:carddav).
 

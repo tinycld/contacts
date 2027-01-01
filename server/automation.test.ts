@@ -190,6 +190,24 @@ describe('the triggers', () => {
         expect(await runsOf(owner, rule)).toEqual([])
     })
 
+    test('a rule of a person with the level none gets no value of a contact', async () => {
+        const member = await newUser('member')
+        const rule = await makeRule(member, 'contact-added')
+        await insert(owner, 'core/org_pkg_access', {
+            id: newId(),
+            user: member.id,
+            pkg: 'contacts',
+            access: 'none',
+        })
+        // Only the server can add a contact of this person now
+        const values = { book: member.book, first_name: 'Hidden', uid: newId() }
+        await server.records.create(CONTACTS, values)
+        const runs = await runsOf(member, rule)
+        expect(runs).toHaveLength(1)
+        expect(JSON.stringify(runs)).not.toContain('Hidden')
+        expect(await rows(member, 'core/notifications')).toEqual([])
+    })
+
     // A guest has no access to contacts, and core gives a guest no rule
     test('a guest has no book and cannot make a rule', async () => {
         const guest = await clients.signIn('guest')
