@@ -85,7 +85,7 @@ A personal rule sees only the contacts of its user. A rule of the organization s
 | The list sorts only by first name or last name | G195 |
 | An address book with more than 250 contacts, deleted ones too, cannot be deleted | G199 |
 | The server reads a last search term of one letter as a whole word, so the device reads that letter in the rows that came | G200 |
-| The number beside a label also counts deleted contacts | G197 |
+| The number beside a label also counts contacts in Deleted | G197 |
 | When the app removes a value, CardDAV removes only the first line of that property from a stored card | G192 |
 
 A search shows at most 200 results. The G numbers are rows of `FERROBASE-GAPS.md` of core.
