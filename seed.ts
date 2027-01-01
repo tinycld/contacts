@@ -1,5 +1,6 @@
 import { defineSeed, type SeedContext } from '@ferrobase/client/seed'
 import {
+    BIG_BOOK,
     CONTACTS,
     CROWDED,
     FAMILY_CONTACTS,
@@ -30,6 +31,7 @@ export default defineSeed(async ctx => {
     await putContacts(ctx, await putBook(ctx, OTHER, other.id), OTHER_CONTACTS)
     if (ctx.env === 'test-lists') await putListCases(ctx, owner, other.id)
     if (ctx.env === 'test-contacts-names') await putPhoneName(ctx, owner)
+    if (ctx.env === 'test-contacts-bigbook') await putBigBook(ctx, owner)
     if (ctx.env === 'test-contacts-pages') {
         await putPagedContacts(ctx)
         await putCrowdedLabel(ctx)
@@ -62,6 +64,22 @@ async function putManyContacts(ctx: SeedContext, owner: string) {
             }
         })
     }
+}
+
+// For `contacts-books.spec.ts`
+async function putBigBook(ctx: SeedContext, owner: string) {
+    const book = ctx.id('book:big')
+    await ctx.put('contacts/books', { id: book, owner, name: BIG_BOOK.name })
+    // As `putManyContacts`: in batches, and a second run finds the batch and leaves it
+    if (await ctx.db.get('contacts/contacts', ctx.id('contact:big1'))) return
+    await ctx.db.transaction(async tx => {
+        for (let number = 1; number <= BIG_BOOK.count; number += 1) {
+            const id = ctx.id(`contact:big${number}`)
+            const first_name = `Big${String(number).padStart(3, '0')}`
+            const uid = `urn:uuid:00000000-0000-4000-d000-${String(number).padStart(12, '0')}`
+            await tx.create('contacts/contacts', { id, book, first_name, uid })
+        }
+    })
 }
 
 // For `contacts-names.spec.ts`: a contact as a phone makes it, with only a full name. The server keeps that name only

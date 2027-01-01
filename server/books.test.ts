@@ -1,4 +1,4 @@
-import { newId, type Row } from '@ferrobase/client'
+import { newId, type Row, type WriteOp } from '@ferrobase/client'
 import {
     insert,
     remove,
@@ -205,6 +205,55 @@ describe('the default book', () => {
             expect(await server.records.get(CONTACTS, contact.id)).toBeNull()
             expect(await booksOf(user)).toEqual([main])
         }
+    })
+})
+
+/** `count` contacts in `book`. The first `deleted` of them are in Deleted. */
+async function fill(user: SignedInClient, book: Row, count: number, deleted = 0) {
+    const ops: WriteOp[] = Array.from({ length: count }, (_, index) => ({
+        op: 'insert',
+        collection: CONTACTS,
+        row: { ...contactIn(book), ...(index < deleted ? { deleted_at: Date.now() } : {}) },
+    }))
+    for (let first = 0; first < ops.length; first += 100) {
+        await user.connection.write(ops.slice(first, first + 100))
+    }
+}
+
+const contactsOf = async (user: SignedInClient, book: Row) =>
+    (await rows(user, CONTACTS)).filter(row => row.book === book.id).length
+
+const tooMany = {
+    code: 'rejected',
+    reason: 'book_too_large',
+    message: 'This address book has more than 250 contacts. Delete contacts first.',
+}
+
+describe('the delete of a large book', () => {
+    test('a book with 250 contacts is deleted, and its contacts go', async () => {
+        const member = await newUser('member')
+        const book = await insert(member, BOOKS, bookOf(member, 'Work'))
+        await fill(member, book, 250, 10)
+        await remove(member, BOOKS, String(book.id))
+        expect(await server.records.get(BOOKS, String(book.id))).toBeNull()
+        expect(await contactsOf(member, book)).toBe(0)
+    })
+
+    // A contact in Deleted counts: the delete of the book removes its row too
+    test('a book with 251 contacts stays, with each of them', async () => {
+        const member = await newUser('member')
+        const book = await insert(member, BOOKS, bookOf(member, 'Work'))
+        await fill(member, book, 251, 51)
+        await expect(remove(member, BOOKS, String(book.id))).rejects.toMatchObject(tooMany)
+        expect(await server.records.get(BOOKS, String(book.id))).not.toBeNull()
+        expect(await contactsOf(member, book)).toBe(251)
+    })
+
+    test('the default book is protected by its own rule', async () => {
+        const member = await newUser('member')
+        const main = await defaultBookOf(member)
+        await fill(member, main, 251)
+        await expect(remove(member, BOOKS, String(main.id))).rejects.toMatchObject(defaultBook)
     })
 })
 

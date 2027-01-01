@@ -323,6 +323,9 @@ export const CROWDED = {
     second: { name: 'Night shift', color: '#3949ab' },
 } as const
 
+/** A second book of `user@tinycld.org` that is too large to delete, only in the environment `test-contacts-bigbook`. */
+export const BIG_BOOK = { name: 'Big book', count: 251 } as const
+
 /** The contacts of a second book of `user@tinycld.org`, only in the environment `test-lists`. */
 export const FAMILY_CONTACTS: readonly SeedContact[] = [
     {

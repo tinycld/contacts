@@ -1,5 +1,5 @@
 // The address books over CardDAV, as a phone uses them: HTTP Basic with an app password
-import { newId, type Row } from '@ferrobase/client'
+import { newId, type Row, type WriteOp } from '@ferrobase/client'
 import {
     insert,
     rows,
@@ -515,6 +515,29 @@ describe('the access', () => {
         // `dav` gives the phone this code, not the reason of the hook
         expect(answer.text).toContain('<F:code>rule_denied</F:code>')
         expect(await server.records.get(BOOKS, member.book)).not.toBeNull()
+    })
+
+    test('a DELETE of a book with 251 contacts is refused', async () => {
+        const member = await newPhone('member')
+        const path = newBookPath(member)
+        expect((await makeBook(member, path, 'Work')).status).toBe(201)
+        const book = (await booksOf(member, member)).find(found => found.name === 'Work')
+        const ops: WriteOp[] = Array.from({ length: 251 }, () => ({
+            op: 'insert',
+            collection: CONTACTS,
+            row: { id: newId(), book: String(book?.id), first_name: 'Ada', uid: newId() },
+        }))
+        for (let first = 0; first < ops.length; first += 100) {
+            await member.connection.write(ops.slice(first, first + 100))
+        }
+        const answer = await dav(member, 'DELETE', path)
+        expect(answer.status, answer.text).toBe(403)
+        // `dav` gives the phone this code, not the reason and not the message of the hook
+        expect(answer.text).toBe(
+            '<?xml version="1.0" encoding="utf-8"?><D:error xmlns:D="DAV:" xmlns:F="urn:ferrobase:dav"><D:need-privileges/><F:code>rule_denied</F:code></D:error>'
+        )
+        expect(await server.records.get(BOOKS, String(book?.id))).not.toBeNull()
+        expect(await rows(member, CONTACTS)).toHaveLength(251)
     })
 
     test('the audit entry of a write has the user', async () => {
