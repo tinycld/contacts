@@ -90,6 +90,32 @@ async function leaverWithContact() {
     return { leaver, book, contact, name }
 }
 
+/** The number of cards in each book of a seeded user, as a phone sees them. */
+async function davBooksOf(email: string) {
+    const user = await server.signInAs(email)
+    const made = await user.fetch('/api/auth/app-passwords', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ name: 'Phone', scopes: ['dav'] }),
+    })
+    const { password } = (await made.json()) as { password: string }
+    const authorization = `Basic ${Buffer.from(`${email}:${password}`).toString('base64')}`
+    const list = async (path: string) => {
+        const answer = await server.fetch(path, {
+            method: 'PROPFIND',
+            headers: { authorization, depth: '1' },
+        })
+        const text = await answer.text()
+        // Only the address of each answer: a property can have an address too
+        const answers = text.matchAll(/<D:response><D:href>([^<]+)<\/D:href>/g)
+        const found = [...answers].map(match => match[1] ?? '')
+        // The first one is the asked collection itself
+        return found.filter(href => href !== path)
+    }
+    const books = await list(`/dav/card/${user.id}/`)
+    return Promise.all(books.map(async book => (await list(book)).length))
+}
+
 describe('the default book', () => {
     test('a new user gets one default book', async () => {
         for (const role of ['member', 'owner', 'admin'] as const) {
@@ -103,6 +129,17 @@ describe('the default book', () => {
                 }),
             ])
             expect(await openBook(user)).toEqual({ id: books[0]?.id })
+        }
+    })
+
+    // The hook of a new user runs after the seed, which makes the book of two of them itself
+    test('a seeded user has one book', async () => {
+        await settleJobs(server)
+        // The seed makes no book for the admin, so the hook ran
+        const expected = { user: 19, collaborator: 2, admin: 0 }
+        for (const [name, contacts] of Object.entries(expected)) {
+            const books = await davBooksOf(`${name}@tinycld.org`)
+            expect(books, name).toEqual([contacts])
         }
     })
 
