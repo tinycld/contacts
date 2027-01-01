@@ -45,11 +45,8 @@ function scrollBox(page: Page) {
 /** Scrolls from code: a person cannot scroll behind a dialog, but the rows can move also without a scroll. */
 async function scrollToTop(page: Page) {
     const box = await scrollBox(page)
-    // A write that arrives during the scroll can move the list back, so the scroll goes again
-    await expect(async () => {
-        await box.evaluate(node => node.scrollTo(0, 0))
-        await expect(row(page, first)).toBeInViewport({ timeout: 250 })
-    }).toPass()
+    await box.evaluate(node => node.scrollTo(0, 0))
+    await expect(row(page, first)).toBeInViewport()
     // The row of the last contact is gone, so its place in the list now shows another one
     await expect(row(page, last)).toHaveCount(0)
 }
@@ -140,7 +137,9 @@ test('a closed dialog gives the focus to no row of another contact', async ({ pa
     await confirm.getByRole('button', { name: 'Cancel', exact: true }).click()
     await expect(confirm).toHaveCount(0)
 
-    expect.soft(await focusedRow(page)).toBeNull()
+    // The dialog gives the focus back in a frame that it asks for at its close, so a frame that is asked for now is later
+    await page.evaluate(() => new Promise(requestAnimationFrame))
+    await expect.poll(() => focusedRow(page)).toBeNull()
     await page.keyboard.press('Enter')
     await expect(page.getByRole('dialog')).toHaveCount(0)
 })
