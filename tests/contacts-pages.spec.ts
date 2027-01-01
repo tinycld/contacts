@@ -1,5 +1,6 @@
 // A list with more contacts than one page. The seed makes a user of its own for it: the web app makes no 220 contacts
 // in a reasonable time
+import type { WebSocketRoute } from '@playwright/test'
 import {
     clickSidebarItem,
     expect,
@@ -327,6 +328,61 @@ test('a next page that the server refuses says so, and the rows stay', async ({ 
     // Above 10,000 rows the server refuses that read: G233.
     server.isRefused = false
     await page.getByRole('button', { name: 'Try again', exact: true }).click()
+    await wheelToRow(page, last)
+})
+
+/** Takes the server away from the page and gives it back: its connection, new ones, and each request. */
+async function serverSwitch(page: Page) {
+    const sockets = new Set<WebSocketRoute>()
+    let isAway = false
+    await page.routeWebSocket('**/ws', socket => {
+        if (isAway) {
+            void socket.close()
+            return
+        }
+        socket.connectToServer()
+        sockets.add(socket)
+    })
+    await page.route('**/*', route => (isAway ? route.abort() : route.continue()))
+    return {
+        async takeAway() {
+            isAway = true
+            await Promise.all([...sockets].map(socket => socket.close()))
+            sockets.clear()
+        },
+        giveBack() {
+            isAway = false
+        },
+    }
+}
+
+// No error comes for a next page that is asked while the server is away, so the end of the list says that it waits
+test('the end of the list says that a next page waits for the server', async ({ page }) => {
+    const server = await serverSwitch(page)
+    // The app waits longer between its tries at each failure, and the test does not
+    await page.clock.install()
+    await openPaged(page)
+    await expect(heading(page, all)).toBeVisible()
+    await server.takeAway()
+
+    const waiting = page.getByText('Waiting for the server. The next items come when it is back.', {
+        exact: true,
+    })
+    await rows(page).first().hover()
+    // Each step puts the clock past the next try of the app, at most 30 s
+    await expect(async () => {
+        await page.mouse.wheel(0, 4000)
+        await page.clock.fastForward(30_000)
+        await expect(waiting).toBeInViewport({ timeout: 500 })
+    }).toPass()
+    await expect(page.getByText('Try again', { exact: true })).toHaveCount(0)
+    await expect(row(page, last)).toHaveCount(0)
+
+    server.giveBack()
+    await expect(async () => {
+        await page.clock.fastForward(30_000)
+        await expect(waiting).toHaveCount(0, { timeout: 500 })
+    }).toPass()
     await wheelToRow(page, last)
 })
 

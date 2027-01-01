@@ -116,6 +116,7 @@ export function useLabelContacts(
         hasMore: false,
         isLoadingMore: false,
         isNextFailed: false,
+        nextPageWait: null,
         loadMore: () => {},
     }
 }

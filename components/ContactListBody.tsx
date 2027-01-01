@@ -109,7 +109,7 @@ function Rows({ list }: { list: ContactList }) {
                 onEndReached={loadNextPage}
                 onEndReachedThreshold={1}
                 onViewableItemsChanged={showShown}
-                ListFooterComponent={<NextPageFailure list={list} />}
+                ListFooterComponent={<ListEnd list={list} />}
                 // No `key` on the row: the list uses a row again for another contact, and a key would mount it again
                 renderItem={({ item, index }) => (
                     <ContactRow
@@ -132,7 +132,15 @@ function Rows({ list }: { list: ContactList }) {
     )
 }
 
-function NextPageFailure({ list }: { list: ContactList }) {
+// A page that waits for the server has no error, so it offers no "Try again"
+function ListEnd({ list }: { list: ContactList }) {
+    if (list.nextPageWait !== null) {
+        return (
+            <Text className="py-3 text-center text-sm text-muted-foreground">
+                {list.nextPageWait}
+            </Text>
+        )
+    }
     if (!list.isNextFailed) return null
     return (
         <View className="flex-row flex-wrap items-center justify-center gap-2 py-3">
