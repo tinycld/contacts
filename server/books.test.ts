@@ -1,0 +1,246 @@
+import { newId, type Row } from '@ferrobase/client'
+import {
+    insert,
+    remove,
+    rows,
+    type SignedInClient,
+    settleJobs,
+    startCoreServer,
+    startWithJobs,
+    type TestServer,
+    testClients,
+    unseen,
+    update,
+} from '@tinycld/core/server-test-helpers'
+import { afterAll, beforeAll, describe, expect, test } from 'vitest'
+
+const BOOKS = 'contacts/books'
+const CONTACTS = 'contacts/contacts'
+
+const defaultBook = { code: 'rejected', reason: 'default_book' }
+
+let server: TestServer
+let clients: ReturnType<typeof testClients>
+let owner: SignedInClient
+
+beforeAll(async () => {
+    server = await startWithJobs(() => startCoreServer())
+    clients = testClients(server)
+    owner = await newUser('owner')
+})
+
+afterAll(async () => {
+    clients?.close()
+    await server?.stop()
+})
+
+/** A new user, after the work of the server for the new row. */
+async function newUser(role: 'owner' | 'admin' | 'member' | 'guest') {
+    const user = await clients.signIn(role)
+    await settleJobs(server)
+    return user
+}
+
+const openBook = ({ connection }: SignedInClient) => connection.call('contacts.openBook', null)
+
+const booksOf = (user: SignedInClient) => rows(user, BOOKS)
+
+async function defaultBookOf(user: SignedInClient) {
+    const book = (await booksOf(user)).find(row => row.default_for === user.id)
+    if (book === undefined) throw new Error(`${user.id} has no default book`)
+    return book
+}
+
+const bookOf = (user: { id: string }, name: string) => ({ id: newId(), owner: user.id, name })
+
+const contactIn = (book: Row) => ({
+    id: newId(),
+    book: book.id,
+    first_name: 'Ada',
+    uid: newId(),
+})
+
+const setAccess = (user: { id: string }, access: string) =>
+    insert(owner, 'core/org_pkg_access', {
+        id: newId(),
+        user: user.id,
+        pkg: 'contacts',
+        access,
+    })
+
+/** With `transferTo`, the work of the removed person goes to that user. */
+async function removeUser(leaver: SignedInClient, transferTo?: SignedInClient) {
+    const query = transferTo === undefined ? '' : `?transferTo=${transferTo.id}`
+    const answer = await owner.fetch(`/api/auth/admin/users/${leaver.id}${query}`, {
+        method: 'DELETE',
+        headers: { 'content-type': 'application/json' },
+        body: '{}',
+    })
+    expect(answer.status).toBe(200)
+    await settleJobs(server)
+}
+
+async function leaverWithContact() {
+    const leaver = await newUser('member')
+    const book = await defaultBookOf(leaver)
+    const contact = await insert(leaver, CONTACTS, contactIn(book))
+    // A test user has no name
+    const name = 'Lee Leaver'
+    await server.records.update('users', leaver.id, { name })
+    return { leaver, book, contact, name }
+}
+
+describe('the default book', () => {
+    test('a new user gets one default book', async () => {
+        for (const role of ['member', 'owner', 'admin'] as const) {
+            const user = await newUser(role)
+            const books = await booksOf(user)
+            expect(books).toEqual([
+                expect.objectContaining({
+                    owner: user.id,
+                    default_for: user.id,
+                    name: 'Contacts',
+                }),
+            ])
+            expect(await openBook(user)).toEqual({ id: books[0]?.id })
+        }
+    })
+
+    test('the call takes no input', async () => {
+        const member = await newUser('member')
+        const input = { id: 'x' } as unknown as null
+        await expect(member.connection.call('contacts.openBook', input)).rejects.toMatchObject({
+            code: 'rejected',
+            reason: 'bad_arguments',
+        })
+    })
+
+    test('two calls at one time make one default book', async () => {
+        const member = await newUser('member')
+        await server.records.delete(BOOKS, String((await defaultBookOf(member)).id))
+        const [first, second] = await Promise.all([openBook(member), openBook(member)])
+        expect(second).toEqual(first)
+        expect(await booksOf(member)).toEqual([expect.objectContaining(first as Row)])
+    })
+
+    test('a user from before the package gets a book at the first call', async () => {
+        const member = await newUser('member')
+        const old = await defaultBookOf(member)
+        await server.records.delete(BOOKS, String(old.id))
+        expect(await booksOf(member)).toEqual([])
+        const opened = await openBook(member)
+        expect(opened).not.toEqual({ id: old.id })
+        expect(opened).toEqual({ id: (await defaultBookOf(member)).id })
+    })
+
+    test('a guest gets no book, and gets one after an admin raises the access', async () => {
+        const guest = await newUser('guest')
+        expect(await booksOf(guest)).toEqual([])
+        await expect(openBook(guest)).rejects.toMatchObject({
+            code: 'rejected',
+            reason: 'package_no_access',
+        })
+        expect(await booksOf(guest)).toEqual([])
+        await setAccess(guest, 'full')
+        expect(await openBook(guest)).toEqual({ id: (await defaultBookOf(guest)).id })
+    })
+
+    test('read-only access gives the book that is there, and makes none', async () => {
+        const member = await newUser('member')
+        const book = await defaultBookOf(member)
+        await setAccess(member, 'readonly')
+        expect(await openBook(member)).toEqual({ id: book.id })
+        await server.records.delete(BOOKS, String(book.id))
+        expect(await openBook(member)).toEqual({ id: null })
+        expect(await booksOf(member)).toEqual([])
+    })
+
+    test('nobody deletes the default book, and another book goes with its contacts', async () => {
+        for (const user of [await newUser('member'), await newUser('admin')]) {
+            const main = await defaultBookOf(user)
+            await expect(remove(user, BOOKS, String(main.id))).rejects.toMatchObject(defaultBook)
+            await expect(remove(owner, BOOKS, String(main.id))).rejects.toMatchObject(unseen)
+
+            const other = await insert(user, BOOKS, bookOf(user, 'Work'))
+            const contact = await insert(user, CONTACTS, contactIn(other))
+            await update(user, BOOKS, other.id, { name: 'Old work' })
+            await remove(user, BOOKS, other.id)
+            expect(await server.records.get(CONTACTS, contact.id)).toBeNull()
+            expect(await booksOf(user)).toEqual([main])
+        }
+    })
+})
+
+describe('the removal of a person', () => {
+    test('the address book of a removed person goes to the new owner', async () => {
+        const { leaver, book, contact } = await leaverWithContact()
+        const heir = await newUser('member')
+        const other = await newUser('member')
+        await removeUser(leaver, heir)
+        expect((await rows(heir, CONTACTS)).map(row => row.id)).toEqual([contact.id])
+        expect((await booksOf(heir)).map(row => row.id)).toContain(book.id)
+        for (const user of [other, owner]) {
+            expect((await rows(user, CONTACTS)).map(row => row.id)).not.toContain(contact.id)
+            expect((await booksOf(user)).map(row => row.id)).not.toContain(book.id)
+        }
+    })
+
+    test('the new owner keeps one default book, and the other book has the name of the leaver', async () => {
+        const { leaver, book, name } = await leaverWithContact()
+        const heir = await newUser('member')
+        const main = await defaultBookOf(heir)
+        await removeUser(leaver, heir)
+        const books = await booksOf(heir)
+        expect(books).toHaveLength(2)
+        expect(books).toContainEqual(main)
+        expect(books).toContainEqual(
+            expect.objectContaining({
+                id: book.id,
+                owner: heir.id,
+                default_for: null,
+                name: `Contacts of ${name}`,
+            })
+        )
+        expect(await openBook(heir)).toEqual({ id: main.id })
+    })
+
+    test('the book of a leaver with no name has the email in its name', async () => {
+        const { leaver, book } = await leaverWithContact()
+        const heir = await newUser('member')
+        await server.records.update('users', leaver.id, { name: '  ' })
+        const email = String((await server.records.get('users', leaver.id))?.email)
+        await removeUser(leaver, heir)
+        expect(await server.records.get(BOOKS, String(book.id))).toMatchObject({
+            name: `Contacts of ${email}`,
+        })
+    })
+
+    test('with no new owner the book stays, and nobody reads it', async () => {
+        const { leaver, book, contact } = await leaverWithContact()
+        await removeUser(leaver)
+        expect(await server.records.get(BOOKS, String(book.id))).toMatchObject({
+            owner: leaver.id,
+            default_for: leaver.id,
+            name: 'Contacts',
+        })
+        expect(await server.records.get(CONTACTS, contact.id)).toMatchObject({ book: book.id })
+        for (const user of [owner, await newUser('admin'), await newUser('member')]) {
+            expect((await booksOf(user)).map(row => row.id)).not.toContain(book.id)
+            expect((await rows(user, CONTACTS)).map(row => row.id)).not.toContain(contact.id)
+        }
+    })
+
+    test('a guest can be the new owner', async () => {
+        const { leaver, book, contact, name } = await leaverWithContact()
+        const guest = await newUser('guest')
+        await removeUser(leaver, guest)
+        expect(await booksOf(guest)).toEqual([
+            expect.objectContaining({
+                id: book.id,
+                default_for: null,
+                name: `Contacts of ${name}`,
+            }),
+        ])
+        expect((await rows(guest, CONTACTS)).map(row => row.id)).toEqual([contact.id])
+    })
+})
