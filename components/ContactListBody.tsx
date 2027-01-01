@@ -77,7 +77,12 @@ function TableHead() {
 function Rows({ list }: { list: ContactList }) {
     const isPhone = useBreakpoint() === 'mobile'
     const loadNextPage = () => {
-        if (list.hasMore && !list.isLoadingMore) list.loadMore()
+        // After a failure, only the button asks again: the footer changes the height, which ends the list again
+        if (list.hasMore && !list.isLoadingMore && !list.isNextFailed) list.loadMore()
+    }
+    const showShown = ({ viewableItems }: { viewableItems: { index: number | null }[] }) => {
+        const first = viewableItems[0]?.index
+        if (typeof first === 'number') list.showFrom(first)
     }
     return (
         <SwipeableRowProvider>
@@ -91,6 +96,7 @@ function Rows({ list }: { list: ContactList }) {
                 contentContainerStyle={{ paddingHorizontal: isPhone ? 12 : 24 }}
                 onEndReached={loadNextPage}
                 onEndReachedThreshold={1}
+                onViewableItemsChanged={showShown}
                 ListFooterComponent={<NextPageFailure list={list} />}
                 renderItem={({ item, index }) => (
                     <ContactRow

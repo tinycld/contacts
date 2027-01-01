@@ -8,7 +8,6 @@ import { useMemo, useState } from 'react'
 import {
     type ContactScope,
     DEBOUNCE_MS,
-    isListFull,
     isTooWide,
     MOST_FOUND,
     noticeOf,
@@ -17,6 +16,7 @@ import {
 import { matchesSearch } from '../lib/match-search'
 import { reloadCrashed } from '../lib/reload-crashed'
 import { searchTextOf, serverSearchOf } from '../lib/search-text'
+import { nameOrderOf } from '../lib/sort'
 import schema from '../schema'
 import { useContactsUIStore } from '../stores/contacts-ui-store'
 import { isServerSearch, searchContacts } from './use-contact-search'
@@ -64,7 +64,7 @@ export function useContactPages({ view, isFavorite, bookId }: ContactScope, type
             if (bookId !== null) query = query.where(({ contact }) => eq(contact.book, bookId))
             return (
                 query
-                    .orderBy(({ contact }) => contact[sortField], sortDirection)
+                    .orderBy(({ contact }) => contact[sortField], nameOrderOf(sortDirection))
                     .orderBy(({ contact }) => contact.id)
                     // A row does not show the job title and the notes, but one letter searches them, so each row has them (G122)
                     .select(({ contact }) => ({
@@ -124,8 +124,6 @@ export function useContactPages({ view, isFavorite, bookId }: ContactScope, type
     const rest = isSearch ? (found?.rest ?? null) : null
     const onDevice = isLetter && isAllHere ? typed : rest
     const rows = rowsOf(listed, { hasNoWord, typed: onDevice })
-    const hasNext = !isSearch && pages.hasNextPage
-    const isFull = isListFull({ hasNext, shown: listed.length })
     const isNarrowed = isSearch || (isLetter && isAllHere)
 
     return {
@@ -142,11 +140,10 @@ export function useContactPages({ view, isFavorite, bookId }: ContactScope, type
         notice: noticeOf({
             isSearchCut: isSearch && rest === null && Boolean(found?.isCut),
             isSearchPart: rest !== null && Boolean(found?.isCut),
-            isListFull: isFull,
             isLetterLeft: isLetter && !isAllHere && !pages.isLoading,
         }),
         isTooWide: isTooWide(source.health.error ?? undefined, text !== ''),
-        hasMore: hasNext && !isFull,
+        hasMore: !isSearch && pages.hasNextPage,
         isLoadingMore: pages.isFetchingNextPage,
         isNextFailed,
         loadMore: () => {

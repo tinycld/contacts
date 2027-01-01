@@ -81,7 +81,8 @@ A personal rule sees only the contacts of its user. A rule of the organization s
 
 | Limit | Gap |
 |---|---|
-| The list shows the first 950 contacts of a view. Search and filters find the others (in a label view, the search finds only the contacts that the list shows) | G194 |
+| One list loads about 90,000 contacts at most, and then says that more contacts did not load. Search and filters find the others | None: a limit of the Ferrobase client |
+| A label view shows at most 950 contacts and has no pages. The search there finds only those | G196 |
 | The list sorts only by first name or last name | G195 |
 | An address book with more than 250 contacts, deleted ones too, cannot be deleted | G199 |
 | The server reads a last search term of one letter as a whole word, so the device reads that letter in the rows that came | G200 |

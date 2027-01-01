@@ -3,9 +3,10 @@ import { and, eq } from '@tanstack/db'
 import { log } from '@tinycld/core/client/lib/logger'
 import { useMyLiveQuery } from '@tinycld/core/client/lib/use-my-live-query'
 import coreSchema from '@tinycld/core/schema'
-import { type ContactScope, cutLabel, MOST_ROWS, noticeOf } from '../lib/list-pages'
+import { type ContactScope, cutLabel, MOST_OF_LABEL, noticeOf } from '../lib/list-pages'
 import { matchesSearch } from '../lib/match-search'
 import { reloadCrashed } from '../lib/reload-crashed'
+import { nameOrderOf } from '../lib/sort'
 import schema from '../schema'
 import { useContactsUIStore } from '../stores/contacts-ui-store'
 import type { ContactSource } from './use-contacts'
@@ -18,11 +19,10 @@ const hasContact = <Row extends { id: string | undefined }>(row: Row): row is Ro
     row.id !== undefined
 
 /**
- * The contacts of a label, up to `MOST_ROWS` of them, filtered and searched on the device. It has no pages. The label is
- * on the assignment, which the server cannot filter contacts by. So a `left` join from the contacts reads page after page
- * of all contacts (G196). Ferrobase: an ordered live read stops at 1,000 rows (G194). So the query reads the first
- * assignments by id, and one more. The order by name is only among these rows.
- * This goes at the pin that has the fix of G196 and G194.
+ * The contacts of a label, up to `MOST_OF_LABEL` of them, filtered and searched on the device. It has no pages. The
+ * label is on the assignment, which the server cannot filter contacts by, and the join on its plain `record_id` cannot
+ * page (G196). So the query reads the first assignments by id, and one more. The order by name is only among these rows.
+ * This goes at the pin that has the fix of G196.
  */
 export function useLabelContacts(
     { view, isFavorite, bookId }: ContactScope,
@@ -48,13 +48,13 @@ export function useLabelContacts(
                         )
                         // The id has no ties, so the server reads only these rows
                         .orderBy(({ assignment }) => assignment.id)
-                        .limit(MOST_ROWS + 1),
+                        .limit(MOST_OF_LABEL + 1),
                 })
                 // A `left` join from the assignments reads only their contacts, by id
                 .leftJoin({ contact: contacts }, ({ row, contact }) =>
                     eq(contact.id, row.record_id)
                 )
-                .orderBy(({ contact }) => contact[sortField], sortDirection)
+                .orderBy(({ contact }) => contact[sortField], nameOrderOf(sortDirection))
                 .orderBy(({ contact }) => contact.id)
                 .select(({ row, contact }) => ({
                     assignment: row.id,

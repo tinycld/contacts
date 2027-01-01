@@ -312,13 +312,16 @@ export const PAGED = {
 
 export const pagedName = (number: number) => `Paged${String(number).padStart(3, '0')}`
 
+/** Four digits, so that the names of the contacts of `CROWDED` sort by their number. */
+export const crowdName = (number: number) => `Crowd${String(number).padStart(4, '0')}`
+
 /**
- * A user of `test-contacts-pages` with two labels on each of more contacts than the label view shows. No contact name
- * has a word of a label name.
+ * A user of the environment `test-contacts-crowd`, with two labels on each of more contacts than the label view shows. No contact name
+ * has a word of a label name. The list of all of them has more rows than one window of the server (1,000).
  */
 export const CROWDED = {
     email: 'crowd@tinycld.org',
-    count: 960,
+    count: 1050,
     label: { name: 'Green team', color: '#43a047' },
     second: { name: 'Night shift', color: '#3949ab' },
 } as const

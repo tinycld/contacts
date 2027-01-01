@@ -5,7 +5,35 @@ import {
     signInAsCollaborator,
     test,
 } from '@tinycld/core/e2e-helpers'
-import { heading, openContacts, row, rows, searchBox, sidebarItem } from './helpers'
+import {
+    heading,
+    openContacts,
+    row,
+    rows,
+    searchBox,
+    sidebar,
+    sidebarItem,
+    wheelToRow,
+} from './helpers'
+
+// A page that ends on an empty sort field reads every row, unless the empty ones are last (G194). It writes, so it has
+// its own server
+test('a contact with no first name is at the end of the list', async ({
+    page,
+    startSecondServer,
+}) => {
+    const server = await startSecondServer()
+    await openContacts(page, { startAt: server.url })
+    await sidebar(page).getByText('+ Create contact', { exact: true }).click()
+    await page.getByRole('textbox', { name: 'Last name', exact: true }).fill('Nameless')
+    await page.getByRole('button', { name: 'Create', exact: true }).click()
+    await expect(heading(page, 'Contacts (20)')).toBeVisible()
+
+    await wheelToRow(page, 'Nameless')
+    const before = await row(page, 'Victor').or(row(page, 'Tina Park')).first().boundingBox()
+    const nameless = await row(page, 'Nameless').boundingBox()
+    expect(nameless?.y).toBeGreaterThan(before?.y ?? Number.POSITIVE_INFINITY)
+})
 
 test('the seeded contacts are in the list', async ({ page }) => {
     await openContacts(page)

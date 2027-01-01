@@ -4,7 +4,16 @@ type Page = Parameters<typeof login>[0]
 
 export const rows = (page: Page) => page.getByTestId(/^contact-row-/)
 
-export const row = (page: Page, name: string) => rows(page).filter({ hasText: name })
+export const row = (page: Page, name: string | RegExp) => rows(page).filter({ hasText: name })
+
+/** Scrolls the list down until the row is in view. */
+export async function wheelToRow(page: Page, name: string | RegExp) {
+    await rows(page).first().hover()
+    await expect(async () => {
+        await page.mouse.wheel(0, 4000)
+        await expect(row(page, name).first()).toBeInViewport({ timeout: 250 })
+    }).toPass()
+}
 
 export const searchBox = (page: Page) =>
     page.getByRole('textbox', { name: 'Search contacts', exact: true })
