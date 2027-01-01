@@ -104,6 +104,16 @@ describe('contactSchemaOf, the schema of an edit', () => {
         const schema = contactSchemaOf({ ...onlyFullName, first_name: 'Ada', full_name: 'Ada' })
         expect(schema.safeParse(blank).error?.issues[0]?.message).toBe(NEEDS_NAME)
     })
+
+    it('an edit can clear a company beside the name of a card', () => {
+        const schema = contactSchemaOf({ ...onlyFullName, company: 'Acme' })
+        expect(schema.safeParse(blank).success).toBe(true)
+    })
+
+    it('an edit cannot clear the company that gives the full name', () => {
+        const schema = contactSchemaOf({ ...onlyFullName, company: 'Acme', full_name: 'Acme' })
+        expect(schema.safeParse(blank).error?.issues[0]?.message).toBe(NEEDS_NAME)
+    })
 })
 
 describe('the values of the form', () => {

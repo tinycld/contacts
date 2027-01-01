@@ -1,4 +1,5 @@
 import { z } from '@tinycld/core/client/ui/form'
+import { hasCardName, type NameParts } from '../shared/contact-name'
 
 const fields = z.object({
     first_name: z.string().trim(),
@@ -16,19 +17,10 @@ const fields = z.object({
 
 export type ContactValues = z.infer<typeof fields>
 
-type StoredNames = {
-    readonly [K in 'first_name' | 'last_name' | 'company' | 'full_name']?: string | null
-}
-
-// A card of a phone can have only a full name. The server keeps it while no write changes a name field
-function hasOnlyFullName({ first_name, last_name, company, full_name }: StoredNames) {
-    const parts = [first_name, last_name, company]
-    return Boolean(full_name?.trim()) && parts.every(part => !part?.trim())
-}
-
 /** The rules of the form. `stored` is the row that the form changes; a new contact has none. */
-export function contactSchemaOf(stored?: StoredNames) {
-    const isNamed = stored !== undefined && hasOnlyFullName(stored)
+export function contactSchemaOf(stored?: NameParts) {
+    // The server keeps the name of a card while the first and the last name are empty
+    const isNamed = stored !== undefined && hasCardName(stored)
     // A card from a phone can have no first name, so one of the three names the contact
     return fields.superRefine(({ first_name, last_name, company }, ctx) => {
         if (isNamed || first_name || last_name || company) return

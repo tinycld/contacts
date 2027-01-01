@@ -228,6 +228,31 @@ describe('the cards', () => {
         expect(lines).toEqual(expect.arrayContaining(['FN:Mom', 'NOTE:Call on Sunday']))
     })
 
+    test('a company that the web adds or clears does not replace the name of a card', async () => {
+        const { path, id } = await fromPhone(ada, uid => vcard(`UID:${uid}`, 'FN:Mom'))
+        await webEdit(ada, id, { company: 'Acme' })
+        expect(await contactOf(id)).toMatchObject({ full_name: 'Mom', company: 'Acme' })
+        const lines = linesOf((await dav(ada, 'GET', path)).text)
+        expect(lines).toEqual(expect.arrayContaining(['FN:Mom', 'ORG:Acme']))
+        await webEdit(ada, id, { company: null })
+        expect(await contactOf(id)).toMatchObject({ full_name: 'Mom', company: null })
+        expect(linesOf((await dav(ada, 'GET', path)).text)).toContain('FN:Mom')
+    })
+
+    test('a first name that the web adds replaces the name of a card', async () => {
+        const { path, id } = await fromPhone(ada, uid => vcard(`UID:${uid}`, 'FN:Mom'))
+        await webEdit(ada, id, { first_name: 'Mary' })
+        expect(await contactOf(id)).toMatchObject({ full_name: 'Mary' })
+        expect(linesOf((await dav(ada, 'GET', path)).text)).toContain('FN:Mary')
+    })
+
+    test('a new FN from the phone sets the full name', async () => {
+        const { uid, path, id } = await fromPhone(ada, uid => vcard(`UID:${uid}`, 'FN:Mom'))
+        const answer = await put(ada, path, vcard(`UID:${uid}`, 'FN:Mother', 'ORG:Acme'))
+        expect(answer.status, answer.text).toBe(204)
+        expect(await contactOf(id)).toMatchObject({ full_name: 'Mother', company: 'Acme' })
+    })
+
     test('a web edit keeps the photo and the second email', async () => {
         const { path, id, etag } = await fromPhone(ada)
         const before = await sync(ada)

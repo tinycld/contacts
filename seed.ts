@@ -33,7 +33,7 @@ export default defineSeed(async ctx => {
 })
 
 // For `contacts-names.spec.ts`: a contact as a phone makes it, with only a full name. The server keeps that name only
-// for a write that has a card
+// for a write that has a card. The form trims a phone, so a save that writes this untouched one would change it
 async function putPhoneName(ctx: SeedContext, owner: string) {
     const uid = 'urn:uuid:00000000-0000-4000-b000-000000000001'
     await ctx.put('contacts/contacts', {
@@ -41,6 +41,7 @@ async function putPhoneName(ctx: SeedContext, owner: string) {
         book: await putBook(ctx, OWNER, owner),
         uid,
         full_name: 'Mom',
+        phone: ' 555-0000 ',
         vcf: `BEGIN:VCARD\r\nVERSION:4.0\r\nUID:${uid}\r\nFN:Mom\r\nEND:VCARD\r\n`,
     })
 }

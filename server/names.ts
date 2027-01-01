@@ -1,7 +1,7 @@
 // What the server gives to each write of a contact. Only `before` hooks: contacts go in large numbers
 import { hooks, reject, type Tx } from 'ferrobase:server'
 // By the name of the package: a relative import would make the file server code, and the app imports it too
-import { fullNameOf } from '@tinycld/contacts/shared/contact-name'
+import { fullNameAfter, fullNameOf } from '@tinycld/contacts/shared/contact-name'
 
 const CONTACTS = 'contacts/contacts'
 // The parts of a name, and the full name that they give
@@ -55,7 +55,7 @@ hooks.before(CONTACTS, 'create', async ({ record, db }) => {
     if (!record.vcf) record.full_name = fullNameOf(record)
 })
 
-// A web edit of another field keeps the full name, which can be the one of a card from a phone
+// A web edit keeps the full name of a card from a phone, see `fullNameAfter`
 hooks.before(CONTACTS, 'update', async ({ record, old, db }) => {
     requireUid(record.uid)
     // `dav` does not write the UID of a stored card again, so the row and the card would then differ
@@ -67,5 +67,7 @@ hooks.before(CONTACTS, 'update', async ({ record, old, db }) => {
     if (record.deleted_at === null && isNewInBook) await requireFreeUid(db, record)
     normalizeEmail(record)
     record.updated = Date.now()
-    if (record.vcf === old.vcf && isChanged(record, old)) record.full_name = fullNameOf(record)
+    if (record.vcf === old.vcf && isChanged(record, old)) {
+        record.full_name = fullNameAfter(old, record)
+    }
 })

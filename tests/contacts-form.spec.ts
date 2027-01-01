@@ -152,37 +152,18 @@ test('a save of a contact that another session deleted for good says so, and kee
     await context.close()
 })
 
-test('a save writes only the changed field, and a cleared field is stored as null', async ({
-    page,
-    browser,
-    startSecondServer,
-}) => {
+// `contacts-names.spec.ts` proves that a save sends only the changed fields
+test('a cleared field is stored as null', async ({ page, startSecondServer }) => {
     const server = await startSecondServer()
     await openOn(page, server)
     await row(page, 'Bob Smith').click()
-    await field(page, 'Company').fill('Only The Company Ltd')
-
-    const context = await browser.newContext()
-    const other = await context.newPage()
-    await openOn(other, server)
-    await row(other, 'Bob Smith').click()
-    await field(other, 'Phone').fill('555-2222')
-    await button(other, 'Save').click()
-    await expect(field(page, 'Phone')).toHaveValue('555-2222')
-
+    await field(page, 'Phone').fill('')
     await button(page, 'Save').click()
-    await expect(field(other, 'Company')).toHaveValue('Only The Company Ltd')
-    await expect(field(other, 'Phone')).toHaveValue('555-2222')
 
-    await field(other, 'Phone').fill('')
-    await button(other, 'Save').click()
-    await expect(field(page, 'Phone')).toHaveValue('')
-    const id = new URL(other.url()).pathname.split('/').pop() ?? ''
-    expect(await server.records.get('contacts/contacts', id)).toMatchObject({
-        phone: null,
-        company: 'Only The Company Ltd',
-    })
-    await context.close()
+    const id = new URL(page.url()).pathname.split('/').pop() ?? ''
+    await expect
+        .poll(async () => (await server.records.get('contacts/contacts', id))?.phone)
+        .toBeNull()
 })
 
 /** Holds each write of the page until `accept`, and counts the answers. Call it before the page loads the app. */

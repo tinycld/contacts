@@ -15,7 +15,7 @@ import {
     testClients,
 } from '@tinycld/core/server-test-helpers'
 import { afterAll, beforeAll, expect, test } from 'vitest'
-import { MOST_SUGGESTIONS, searchSuggestions } from '../hooks/use-contact-search'
+import { MOST_SUGGESTIONS, searchSuggestions } from './contact-suggestions'
 
 const CONTACTS = 'contacts/contacts'
 

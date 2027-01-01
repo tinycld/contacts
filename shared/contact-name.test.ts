@@ -1,5 +1,33 @@
 import { describe, expect, test } from 'vitest'
-import { displayNameOf, fullNameOf } from './contact-name'
+import { displayNameOf, fullNameAfter, fullNameOf, hasCardName } from './contact-name'
+
+const mom = { first_name: null, last_name: null, company: null, full_name: 'Mom' }
+
+describe('the name of a card', () => {
+    test('stays while the first and the last name are empty', () => {
+        const named = fullNameAfter(mom, { ...mom, company: 'Acme' })
+        expect(named).toBe('Mom')
+        expect(fullNameAfter({ ...mom, company: 'Acme' }, mom)).toBe('Mom')
+        expect(displayNameOf({ full_name: named })).toBe('Mom')
+    })
+
+    test('a first or a last name replaces it', () => {
+        expect(fullNameAfter(mom, { ...mom, first_name: 'Mary' })).toBe('Mary')
+        expect(fullNameAfter(mom, { ...mom, last_name: 'Smith' })).toBe('Smith')
+    })
+
+    // The same text as the company is the name of the company rule, so it follows the company
+    test('a name that the company or a person name gave is not one of a card', () => {
+        const company = { ...mom, company: 'Acme', full_name: 'Acme' }
+        expect(hasCardName(company)).toBe(false)
+        expect(fullNameAfter(company, { ...company, company: 'Bolt' })).toBe('Bolt')
+        const person = { ...mom, first_name: 'Ada', full_name: 'Ada' }
+        expect(hasCardName(person)).toBe(false)
+        expect(fullNameAfter(person, { ...mom, company: 'Acme' })).toBe('Acme')
+        expect(hasCardName({ ...mom, full_name: ' ' })).toBe(false)
+        expect(hasCardName(mom)).toBe(true)
+    })
+})
 
 const person = {
     full_name: 'Ada Lovelace',
