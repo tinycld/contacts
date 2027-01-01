@@ -12,6 +12,11 @@ type Names = { readonly [K in (typeof NAME_FIELDS)[number]]?: string | null }
 const isChanged = (record: Names, old: Names) =>
     NAME_FIELDS.some(field => (record[field] ?? '') !== (old[field] ?? ''))
 
+// A filter has no compare that ignores the case, so `address-lookup.ts` needs one case. A CardDAV write has it already
+function normalizeEmail(record: { email?: string | null }) {
+    if (record.email) record.email = record.email.trim().toLowerCase()
+}
+
 function requireUid(uid: string) {
     if (uid.trim() === '') {
         throw reject('uid_required', 'A contact needs a UID.', { field: 'uid' })
@@ -44,6 +49,7 @@ async function requireFreeUid(
 hooks.before(CONTACTS, 'create', async ({ record, db }) => {
     requireUid(record.uid)
     if (record.deleted_at === null) await requireFreeUid(db, record)
+    normalizeEmail(record)
     record.updated = Date.now()
     if (!record.vcf) record.full_name = fullNameOf(record)
 })
@@ -58,6 +64,7 @@ hooks.before(CONTACTS, 'update', async ({ record, old, db }) => {
     const isNewInBook =
         old.deleted_at !== null || record.book !== old.book || record.uid !== old.uid
     if (record.deleted_at === null && isNewInBook) await requireFreeUid(db, record)
+    normalizeEmail(record)
     record.updated = Date.now()
     if (record.vcf === old.vcf && isChanged(record, old)) record.full_name = fullNameOf(record)
 })

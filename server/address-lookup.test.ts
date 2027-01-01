@@ -1,0 +1,148 @@
+// `isKnownAddress` of core works only in a job or an `after` hook, and no code of core or of this package asks it. So the
+// test starts a copy of the app with only core and this package, and adds to the copy a job that asks.
+import {
+    cpSync,
+    mkdirSync,
+    mkdtempSync,
+    readFileSync,
+    rmSync,
+    symlinkSync,
+    writeFileSync,
+} from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { newId } from '@ferrobase/client'
+import { startServer } from '@ferrobase/client/testing'
+import {
+    insert,
+    rows,
+    type SignedInClient,
+    settleJobs,
+    startWithJobs,
+    type TestServer,
+    testClients,
+    update,
+} from '@tinycld/core/server-test-helpers'
+import { afterAll, beforeAll, expect, test } from 'vitest'
+
+const root = resolve(import.meta.dirname, '../../..')
+const CONTACTS = 'contacts/contacts'
+
+const PROBE = `
+import { jobs, kv, rpc } from 'ferrobase:server'
+import { isKnownAddress } from '@tinycld/core/server/addressbook'
+
+jobs.define('contacts.probe_known', async ({ payload }) => {
+    const known = await isKnownAddress(payload.user, payload.email)
+    await kv.set('probe:' + payload.key, { known })
+})
+rpc.define('contacts.probeAsk', async args => {
+    const key = crypto.randomUUID()
+    await jobs.enqueue('contacts.probe_known',{ ...args, key })
+    return key
+})
+rpc.define('contacts.probeAnswer', key => kv.get('probe:' + key))
+`
+
+/** A copy of the app with core, this package and the probe. */
+function appWithProbe() {
+    const scratch = mkdtempSync(join(tmpdir(), 'contacts-lookup-'))
+    const app = join(scratch, 'app')
+    for (const path of [
+        'package.json',
+        'tsconfig.json',
+        'users.ts',
+        'migrations',
+        'packages/core',
+    ]) {
+        cpSync(join(root, path), join(app, path), { recursive: true })
+    }
+    const copy = join(app, 'packages/contacts')
+    const parts = ['manifest.ts', 'package.json', 'schema.ts', 'server', 'shared', 'migrations']
+    for (const part of parts) {
+        cpSync(join(root, 'packages/contacts', part), join(copy, part), { recursive: true })
+    }
+    // `tsconfig.json` of a package extends this generated file
+    writeFileSync(join(copy, 'tsconfig.ferrobase.json'), '{}')
+    cpSync(join(root, 'packages/contacts/tsconfig.json'), join(copy, 'tsconfig.json'))
+    writeFileSync(join(copy, 'server/probe.ts'), PROBE)
+    const entry = join(copy, 'server/index.ts')
+    writeFileSync(entry, `import './probe'\n${readFileSync(entry, 'utf8')}`)
+    symlinkSync(join(root, 'node_modules'), join(app, 'node_modules'))
+    // `@ferrobase/client` is `link:../ferrobase/client`
+    symlinkSync(resolve(root, '../ferrobase'), join(scratch, 'ferrobase'))
+    // The copy has no web part, and `uniwind` asks for a style sheet
+    const packageFile = join(app, 'package.json')
+    const { dependencies, ...rest } = JSON.parse(readFileSync(packageFile, 'utf8'))
+    delete dependencies.uniwind
+    writeFileSync(packageFile, JSON.stringify({ ...rest, dependencies }))
+    mkdirSync(join(app, 'app'))
+    writeFileSync(join(app, 'app/index.tsx'), 'export default () => null\n')
+    return { dir: app, remove: () => rmSync(scratch, { recursive: true, force: true }) }
+}
+
+let app: ReturnType<typeof appWithProbe>
+let server: TestServer
+let clients: ReturnType<typeof testClients>
+
+beforeAll(async () => {
+    app = appWithProbe()
+    const binary = process.env.FERROBASE_BIN ?? resolve(root, '../ferrobase/ferrobase')
+    server = await startWithJobs(() => startServer({ app: app.dir, env: 'test', binary }))
+    clients = testClients(server)
+})
+
+afterAll(async () => {
+    clients?.close()
+    await server?.stop()
+    app?.remove()
+})
+
+async function newMember() {
+    const user = await clients.signIn('member')
+    await settleJobs(server)
+    const [book] = await rows(user, 'contacts/books')
+    return { ...user, book: String(book?.id) }
+}
+
+const addOf = (person: SignedInClient & { book: string }, email: string) =>
+    insert(person, CONTACTS, {
+        id: newId(),
+        book: person.book,
+        first_name: 'Ada',
+        uid: newId(),
+        email,
+    })
+
+async function isKnown({ id, connection }: SignedInClient, email: string) {
+    const key = await connection.call('contacts.probeAsk' as never, { user: id, email } as never)
+    await settleJobs(server)
+    const answer = await connection.call('contacts.probeAnswer' as never, key as never)
+    return (answer as unknown as { known: boolean | null }).known
+}
+
+test('the lookup knows the address of the own contact in each letter case', async () => {
+    const member = await newMember()
+    const { id } = await addOf(member, ' Ada@Example.TEST ')
+    expect((await server.records.get(CONTACTS, String(id)))?.email).toBe('ada@example.test')
+    for (const email of ['ada@example.test', 'ADA@EXAMPLE.TEST', 'Ada@Example.test']) {
+        expect(await isKnown(member, email), email).toBe(true)
+    }
+    expect(await isKnown(member, 'grace@example.test')).toBe(false)
+})
+
+test('not one of another user', async () => {
+    const member = await newMember()
+    const other = await newMember()
+    await addOf(other, 'private@example.test')
+    expect(await isKnown(member, 'private@example.test')).toBe(false)
+    expect(await isKnown(other, 'private@example.test')).toBe(true)
+})
+
+test('not a deleted one', async () => {
+    const member = await newMember()
+    const { id } = await addOf(member, 'gone@example.test')
+    expect(await isKnown(member, 'gone@example.test')).toBe(true)
+    await update(member, CONTACTS, String(id), { deleted_at: Date.now() })
+    expect(await isKnown(member, 'gone@example.test')).toBe(false)
+})
