@@ -322,6 +322,19 @@ pnpm install
 cd tinycld && pnpm run dev
 ```
 
+## Speed measure
+
+`tests/measure/speed.measure.ts` measures the built web app with 5,000 contacts: the first list, a search, a CardDAV `PUT` and a CardDAV multiget of 100 cards. Each number is the middle of 20 runs. It is not part of the normal e2e run. The only check with a target is the search (below 200 ms).
+
+Run it in the root of the app. The first command makes the web build.
+
+```sh
+pnpm run e2e packages/contacts/tests/contacts-list.spec.ts
+pnpm exec playwright test -c packages/contacts/tests/measure/playwright.config.ts
+```
+
+The seed environment `test-many-contacts` gives the test user the 5,000 contacts. It is for tests only.
+
 ## Standalone checks
 
 Run checks from **inside this package** — they scope to this package only:
