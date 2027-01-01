@@ -146,6 +146,26 @@ const multiget = (phone: Phone, path: string, href: string) =>
         `<C:addressbook-multiget ${NS}><D:prop><D:getetag/><C:address-data/></D:prop><D:href>${href}</D:href></C:addressbook-multiget>`
     )
 
+/** The requests with which a phone finds books and cards: by the principal, by the home, by the alias and by a query. */
+async function discovery(phone: Phone) {
+    const list = { headers: { depth: '1' } }
+    const alias = `/contacts/card/${phone.id}/`
+    return {
+        principal: await dav(phone, 'PROPFIND', `/dav/principals/${phone.id}/`, {
+            headers: { depth: '0', 'content-type': 'application/xml' },
+            body: `<D:propfind ${NS}><D:prop><D:displayname/><C:addressbook-home-set/></D:prop></D:propfind>`,
+        }),
+        home: await dav(phone, 'PROPFIND', homeOf(phone), list),
+        aliasHome: await dav(phone, 'PROPFIND', alias, list),
+        aliasBook: await dav(phone, 'PROPFIND', `${alias}contacts/${phone.book}/`, list),
+        // Without `depth: 1`, a query asks about the book itself and gives no card
+        query: await dav(phone, 'REPORT', bookPath(phone), {
+            headers: { depth: '1', 'content-type': 'application/xml' },
+            body: `<C:addressbook-query ${NS}><D:prop><D:getetag/><C:address-data/></D:prop><C:filter><C:prop-filter name="FN"/></C:filter></C:addressbook-query>`,
+        }),
+    }
+}
+
 const transfer = (phone: Phone, method: 'MOVE' | 'COPY', from: string, to: string) =>
     dav(phone, method, from, { headers: { destination: to } })
 
@@ -156,12 +176,16 @@ const contactOf = async (id: string) => (await server.records.get(CONTACTS, id))
 
 const webEdit = (phone: Phone, id: string, set: Row) => update(phone, CONTACTS, id, set)
 
+const syncRequest = (phone: Phone, token: string) =>
+    xml(
+        phone,
+        'REPORT',
+        bookPath(phone),
+        `<?xml version="1.0"?><D:sync-collection xmlns:D="DAV:"><D:sync-token>${token}</D:sync-token><D:sync-level>1</D:sync-level><D:prop><D:getetag/></D:prop></D:sync-collection>`
+    )
+
 async function sync(phone: Phone, token = '') {
-    const body = `<?xml version="1.0"?><D:sync-collection xmlns:D="DAV:"><D:sync-token>${token}</D:sync-token><D:sync-level>1</D:sync-level><D:prop><D:getetag/></D:prop></D:sync-collection>`
-    const answer = await dav(phone, 'REPORT', bookPath(phone), {
-        headers: { 'content-type': 'application/xml' },
-        body,
-    })
+    const answer = await syncRequest(phone, token)
     expect(answer.status, answer.text).toBe(207)
     const next = /<D:sync-token>([^<]+)<\/D:sync-token>/.exec(answer.text)?.[1]
     if (next === undefined) throw new Error(`no sync token in ${answer.text}`)
@@ -509,28 +533,62 @@ describe('the access', () => {
         expect(await contactOf(id)).toMatchObject({ book: member.book })
     })
 
-    // As in the app (CONVERSION.md "Package access"): the guard refuses the writes, and the rules of the schema decide
-    // the reads. So the level `none` does not hide the own rows, also from a phone
-    test('a user with no access to contacts still reads the own book by CardDAV and writes nothing', async () => {
+    // The read rules have the level, and `dav` reads as the user. So a phone gets no book and no card
+    test('a user with no access to contacts gets no book and no card by CardDAV, and writes nothing', async () => {
         const member = await newPhone('member')
         const { uid, path, id } = await fromPhone(member)
+        const before = await sync(member)
+        expect(before.text).toContain(path)
+        const card = path.slice(path.lastIndexOf('/') + 1)
+        // The same requests give the book and the card before the level, so the checks below can fail
+        const open = await discovery(member)
+        for (const answer of Object.values(open)) expect(answer.status, answer.text).toBe(207)
+        expect(open.principal.text).toContain(homeOf(member))
+        expect(open.home.text).toContain(bookPath(member))
+        expect(open.aliasHome.text).toContain(member.book)
+        expect(open.aliasBook.text).toContain(card)
+        expect(open.query.text).toContain('Ada Byron')
+        const level = newId()
         await insert(owner, 'core/org_pkg_access', {
-            id: newId(),
+            id: level,
             user: member.id,
             pkg: 'contacts',
             access: 'none',
         })
-        const listed = await dav(member, 'PROPFIND', bookPath(member), { headers: { depth: '1' } })
-        expect(listed.status, listed.text).toBe(207)
-        expect(listed.text).toContain(path)
-        const read = await dav(member, 'GET', path)
-        expect(read.status, read.text).toBe(200)
-        expect(read.text).toContain('FN:Ada Byron')
+        const closed = await discovery(member)
+        // The principal and the home stay, with no book in them
+        for (const answer of [closed.principal, closed.home, closed.aliasHome]) {
+            expect(answer.status, answer.text).toBe(207)
+        }
+        for (const answer of Object.values(closed)) {
+            expect(answer.text).not.toContain(member.book)
+            expect(answer.text).not.toContain(card)
+            expect(answer.text).not.toContain('Ada')
+        }
+        const answers = [
+            closed.aliasBook,
+            closed.query,
+            await dav(member, 'PROPFIND', bookPath(member), { headers: { depth: '1' } }),
+            await multiget(member, bookPath(member), path),
+            await dav(member, 'GET', path),
+            await syncRequest(member, ''),
+            await syncRequest(member, before.token),
+        ]
+        for (const answer of answers) {
+            expect(answer.status, answer.text).toBe(404)
+            expect(answer.text).not.toContain('Ada')
+        }
         const changed = await put(member, path, adaCard(uid).replace('+44 1', '+44 9'))
-        expect(changed.status, changed.text).toBe(403)
+        // 404 and not 403: for this person the book is not there
+        expect(changed.status, changed.text).toBe(404)
         const removed = await dav(member, 'DELETE', path)
-        expect(removed.status, removed.text).toBe(403)
+        expect(removed.status, removed.text).toBe(404)
         expect(await contactOf(id)).toMatchObject({ phone: '+44 1', deleted_at: null })
+
+        // The token of before the level works again
+        await server.records.delete('core/org_pkg_access', level)
+        expect((await dav(member, 'GET', path)).text).toContain('FN:Ada Byron')
+        await sync(member, before.token)
     })
 
     test('an app password for mail gives no access', async () => {

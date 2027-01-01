@@ -143,3 +143,17 @@ test('a letter after a word finds a contact behind 200 others by name', async ()
     await settleJobs(server)
     expect(await suggested('crowd.y')).toEqual(['Yara'])
 })
+
+test('a person with the level none gets no suggestion', async () => {
+    expect(await suggested('ola')).toEqual(['Ola'])
+    const level = newId()
+    await server.records.create('core/org_pkg_access', {
+        id: level,
+        user: signedIn,
+        pkg: 'contacts',
+        access: 'none',
+    })
+    expect(await suggested('ola')).toEqual([])
+    await server.records.delete('core/org_pkg_access', level)
+    expect(await suggested('ola')).toEqual(['Ola'])
+})

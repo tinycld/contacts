@@ -20,7 +20,7 @@ import {
     untilPasses,
     update,
 } from '@tinycld/core/server-test-helpers'
-import { afterAll, beforeAll, describe, expect, test } from 'vitest'
+import { afterAll, beforeAll, describe, expect, onTestFinished, test } from 'vitest'
 import schema from '../schema'
 
 const BOOKS = 'contacts/books'
@@ -97,6 +97,34 @@ function subscribed({ connection }: SignedInClient, query: SubscriptionQuery): P
             onError: reject,
         })
     })
+}
+
+/** The ids that an open subscription of `address` holds now. */
+function live({ connection }: SignedInClient, address: string) {
+    const ids = new Set<string>()
+    const add = (rows: Row[]) => {
+        for (const row of rows) ids.add(String(row.id))
+    }
+    const end = connection.subscribe(
+        address,
+        { where: null },
+        {
+            onSnapshot(rows) {
+                ids.clear()
+                add(rows)
+            },
+            onDelta(rows, deletes) {
+                add(rows)
+                for (const id of deletes) ids.delete(id)
+            },
+            onInsert: row => add([row]),
+            onUpdate: row => add([row]),
+            onDelete: id => {
+                ids.delete(id)
+            },
+        }
+    )
+    return { ids, end }
 }
 
 /** The rows that a search of the contacts gives to this user. */
@@ -524,14 +552,116 @@ describe('package access', () => {
         expect(await storedIn(own.member, BOOKS, own.book.id)).toMatchObject(own.book)
     })
 
-    // CONVERSION.md "Package access": the guard refuses the writes, and the rules of the schema decide the reads. So the
-    // level `none` does not hide the own rows.
-    test('a member with the level none still reads own rows and writes nothing', async () => {
+    const recordStatus = async (user: SignedInClient, address: string, id: string) =>
+        (await user.fetch(`/api/ferrobase/v1/records/${address}/${id}`)).status
+
+    /** A row of the level `none`, which also an owner or an admin can have: the term lets them pass. */
+    const refuse = (user: { id: string }) =>
+        server.records.create('core/org_pkg_access', {
+            id: newId(),
+            user: user.id,
+            pkg: 'contacts',
+            access: 'none',
+        })
+
+    /** The reads of each kind of a user who reads the book and the contact. */
+    async function expectReads(
+        user: SignedInClient,
+        book: { id: string },
+        contact: { id: string }
+    ) {
+        expect(await storedIn(user, BOOKS, book.id)).toBeDefined()
+        expect(await storedIn(user, CONTACTS, contact.id)).toBeDefined()
+        expect(await recordStatus(user, BOOKS, book.id)).toBe(200)
+        expect(await recordStatus(user, CONTACTS, contact.id)).toBe(200)
+        expect((await found(user, 'Ada')).map(row => row.id)).toContain(contact.id)
+        expect(await counted(user, BOOKS)).toBeGreaterThan(0)
+        expect(await counted(user, CONTACTS)).toBeGreaterThan(0)
+    }
+
+    async function expectReadsNothing(
+        user: SignedInClient,
+        book: { id: string },
+        contact: { id: string }
+    ) {
+        expect(await rows(user, BOOKS)).toEqual([])
+        expect(await rows(user, CONTACTS)).toEqual([])
+        expect(await recordStatus(user, BOOKS, book.id)).toBe(404)
+        expect(await recordStatus(user, CONTACTS, contact.id)).toBe(404)
+        expect(await found(user, 'Ada')).toEqual([])
+        expect(await counted(user, BOOKS)).toBe(0)
+        expect(await counted(user, CONTACTS)).toBe(0)
+    }
+
+    test('a member with the level none reads nothing and writes nothing', async () => {
         const own = await memberWithContact()
+        await expectReads(own.member, own.book, own.contact)
         await setAccess(own.member, 'none')
         await expectNoWrite(own, noAccess)
-        expect(await storedIn(own.member, CONTACTS, own.contact.id)).toMatchObject(own.contact)
-        expect(await storedIn(own.member, BOOKS, own.book.id)).toMatchObject(own.book)
+        await expectReadsNothing(own.member, own.book, own.contact)
+    })
+
+    test('a member with no row and with read-only access reads the own rows', async () => {
+        const own = await memberWithContact()
+        await expectReads(own.member, own.book, own.contact)
+        await setAccess(own.member, 'readonly')
+        await expectReads(own.member, own.book, own.contact)
+    })
+
+    test('a member and a guest with a row of the level full read the own rows', async () => {
+        const own = await memberWithContact()
+        await setAccess(own.member, 'full')
+        await expectReads(own.member, own.book, own.contact)
+
+        const guest = await clients.signIn('guest')
+        const book = bookOf(guest)
+        const contact = contactIn(book)
+        await server.records.create(BOOKS, book)
+        await server.records.create(CONTACTS, contact)
+        await setAccess(guest, 'full')
+        await expectReads(guest, book, contact)
+    })
+
+    test('an owner and an admin read the own rows, also with a row of the level none', async () => {
+        for (const role of ['owner', 'admin'] as const) {
+            const user = await clients.signIn(role)
+            const book = await insert(user, BOOKS, bookOf(user))
+            const contact = await insert(user, CONTACTS, contactIn(book))
+            await refuse(user)
+            await expectReads(user, book, contact)
+        }
+    })
+
+    // A guest can have a book: the offboard of a person gives it to them
+    test('a guest reads the own book with no row, and nothing with the level none', async () => {
+        const guest = await clients.signIn('guest')
+        const book = bookOf(guest)
+        const contact = contactIn(book)
+        await server.records.create(BOOKS, book)
+        await server.records.create(CONTACTS, contact)
+        await expectReads(guest, book, contact)
+        await refuse(guest)
+        await expectReadsNothing(guest, book, contact)
+    })
+
+    test('a change of the level reaches an open subscription', async () => {
+        const own = await memberWithContact()
+        const books = live(own.member, BOOKS)
+        const contacts = live(own.member, CONTACTS)
+        onTestFinished(() => {
+            books.end()
+            contacts.end()
+        })
+        const expectHeld = async (isHeld: boolean) =>
+            untilPasses(() => {
+                expect(books.ids.has(own.book.id)).toBe(isHeld)
+                expect(contacts.ids.has(own.contact.id)).toBe(isHeld)
+            })
+        await expectHeld(true)
+        const row = await refuse(own.member)
+        await expectHeld(false)
+        await server.records.delete('core/org_pkg_access', String(row.id))
+        await expectHeld(true)
     })
 
     test('the guard refuses each write of a guest, and the guest reads no row of others', async () => {

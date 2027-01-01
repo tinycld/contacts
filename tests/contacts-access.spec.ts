@@ -108,6 +108,36 @@ test('a user whose access becomes full makes a contact with no reload', async ({
     await context.close()
 })
 
+// Guards the shell of core: an open screen becomes the no-access state. The server tests prove the read rules
+test('a user whose access becomes none sees no contact, with no reload', async ({
+    page,
+    browser,
+    newMember,
+}) => {
+    const account = await newMember('member')
+    const saves = watchSaves(page)
+    const context = await browser.newContext()
+    const person = await context.newPage()
+    await loginAs(person, account.email, account.password)
+    await navigateToPackage(person, 'contacts')
+    await sidebar(person).getByText('+ Create contact', { exact: true }).click()
+    await person.getByRole('textbox', { name: 'First name', exact: true }).fill('Nora')
+    await person.getByRole('button', { name: 'Create', exact: true }).click()
+    await expect(row(person, 'Nora')).toBeVisible()
+
+    await login(page)
+    await openMembers(page)
+    await (await findMember(page, account.email)).click()
+    await page.getByTestId('package-access-contacts-none').click()
+    await expect.poll(() => saves.length).toBe(1)
+
+    await expect(
+        person.getByText('You do not have access to Contacts.', { exact: true })
+    ).toBeVisible()
+    await expect(row(person, 'Nora')).toHaveCount(0)
+    await context.close()
+})
+
 test.describe('on a phone', () => {
     test.use({ viewport: PHONE, hasTouch: true })
 

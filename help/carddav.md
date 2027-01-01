@@ -13,6 +13,9 @@ order: 80
 
 Some apps need only the server name, `{{server-host}}`.
 
+If an owner or an admin sets your access to Contacts to **None**, your device
+gets no address book and no contact.
+
 ## Apple Contacts on macOS
 
 1. In **Contacts**, open the account settings and add an account.

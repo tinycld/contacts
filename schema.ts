@@ -14,6 +14,10 @@ import {
     text,
     user,
 } from '@ferrobase/client/schema'
+import { mayReadPackage } from './schema/package-level'
+
+// Each read rule has it: a user with the level `none` reads nothing of the package
+const isNotRefused = mayReadPackage('contacts')
 
 // Only server code with full authority writes such a field
 const ofServer = { write: () => or() }
@@ -37,7 +41,7 @@ const books = collection({
     },
     indexes: [{ fields: ['owner'] }, { fields: ['default_for'], unique: true }],
     rules: {
-        read: book => eq(book.owner, user.id),
+        read: book => and(eq(book.owner, user.id), isNotRefused),
         create: book => eq(book.owner, user.id),
         update: book => eq(book.owner, user.id),
         delete: book => eq(book.owner, user.id),
@@ -83,7 +87,12 @@ const contacts = collection({
         fields: ['full_name', 'email', 'phone', 'company', 'job_title', 'notes'],
         analyzer: 'words',
     },
-    rules: { read: inMyBook, create: inMyBook, update: inMyBook, delete: inMyBook },
+    rules: {
+        read: contact => and(inMyBook(contact), isNotRefused),
+        create: inMyBook,
+        update: inMyBook,
+        delete: inMyBook,
+    },
     fieldRules: { vcf: serverOnly, vcf_mark: serverOnly, dav_name: serverWrites },
 })
 
