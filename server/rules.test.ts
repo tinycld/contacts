@@ -56,6 +56,15 @@ const contactIn = (book: { id: string }) => ({
     uid: newId(),
 })
 
+/**
+ * The id of the default book of a user who is no guest. The hook of the new row makes it after the sign-in, so a test
+ * that counts the books asks for it first.
+ */
+async function openedBook({ connection }: SignedInClient): Promise<string> {
+    const { id } = (await connection.call('contacts.openBook', null)) as { id: string }
+    return id
+}
+
 /** A new member with one book and one contact in it. */
 async function memberWithContact() {
     const member = await clients.signIn('member')
@@ -182,18 +191,21 @@ describe('contacts', () => {
 
     test('the search and a count give nothing to another user', async () => {
         const member = await clients.signIn('member')
+        await openedBook(member)
         const book = await insert(member, BOOKS, bookOf(member))
         const contact = await insert(member, CONTACTS, {
             ...contactIn(book),
-            full_name: 'Quillon Searchable',
+            first_name: 'Quillon',
         })
         expect((await found(member, 'Quillon')).map(row => row.id)).toEqual([contact.id])
         expect(await counted(member, CONTACTS)).toBe(1)
-        expect(await counted(member, BOOKS)).toBe(1)
+        expect(await counted(member, BOOKS)).toBe(2)
         for (const other of await others()) {
+            await openedBook(other)
             expect(await found(other, 'Quillon')).toEqual([])
             expect(await counted(other, CONTACTS)).toBe(0)
-            expect(await counted(other, BOOKS)).toBe(0)
+            // Only the own default book
+            expect(await counted(other, BOOKS)).toBe(1)
         }
     })
 
@@ -363,15 +375,12 @@ describe('books', () => {
 
     test('no client clears or changes the user of a default book', async () => {
         const member = await clients.signIn('member')
-        const book = await insert(member, BOOKS, bookOf(member))
-        await server.records.update(BOOKS, book.id, { default_for: member.id })
+        const id = await openedBook(member)
         for (const default_for of [null, owner.id]) {
-            await expect(update(member, BOOKS, book.id, { default_for })).rejects.toMatchObject(
-                denied
-            )
+            await expect(update(member, BOOKS, id, { default_for })).rejects.toMatchObject(denied)
         }
-        await update(member, BOOKS, book.id, { name: 'Renamed' })
-        expect(await storedIn(member, BOOKS, book.id)).toMatchObject({
+        await update(member, BOOKS, id, { name: 'Renamed' })
+        expect(await storedIn(member, BOOKS, id)).toMatchObject({
             name: 'Renamed',
             default_for: member.id,
         })
@@ -379,6 +388,7 @@ describe('books', () => {
 
     test('no client sets the user of a default book', async () => {
         const member = await clients.signIn('member')
+        const main = await openedBook(member)
         for (const user of [member, owner, admin]) {
             for (const target of [user, member]) {
                 await expect(
@@ -393,7 +403,11 @@ describe('books', () => {
         // Many books have no default user, and the unique index permits this
         await insert(member, BOOKS, bookOf(member))
         await insert(member, BOOKS, bookOf(member))
-        expect((await rows(member, BOOKS)).map(row => row.default_for)).toEqual([null, null, null])
+        const books = await rows(member, BOOKS)
+        expect(books).toHaveLength(4)
+        expect(books.filter(row => row.default_for !== null)).toEqual([
+            expect.objectContaining({ id: main, default_for: member.id }),
+        ])
     })
 })
 
