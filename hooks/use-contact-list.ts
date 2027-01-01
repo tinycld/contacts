@@ -44,8 +44,8 @@ export function useContactList(
     const scope = scopeOf(params)
     const books = useBooks()
     const counts = useContactCounts()
-    const { labelMap, labelsForIds } = useLabels()
-    const { byContact, notice: labelsNotice } = useLabelAssignments(source.rows)
+    const { labelMap, labelsForIds, isError: areLabelsFailed } = useLabels()
+    const { byContact, notice: labelsNotice } = useLabelAssignments(source.rows, areLabelsFailed)
     const canWrite = usePkgAccess('contacts') === 'full'
     const sortKey = useContactsUIStore(s => `${s.sortField}:${s.sortDirection}`)
     const mutations = useContactMutations()
