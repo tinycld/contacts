@@ -7,7 +7,7 @@ import { MOST_ROWS, PAGE_SIZE } from './list-pages'
 
 type Assignments = FerrobaseCollection<typeof coreSchema.label_assignments>
 
-/** The most ids of one `inArray`: a limit of Ferrobase (G196). */
+/** The most ids of one `inArray`: a limit of Ferrobase (G196). This goes at the pin that has the fix of G196. */
 const MOST_IDS = 100
 
 /** The pages of the longest list. */

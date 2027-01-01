@@ -17,6 +17,25 @@ function cutToBytes(word: string) {
     return cut
 }
 
+const lettersOf = (word: string) => [...word.normalize('NFD').replace(/\p{M}/gu, '')].length
+
+/**
+ * What the server is asked for the typed text. Ferrobase takes a last term of one letter as a whole word. So after
+ * another term, that letter is not sent, and `matchesSearch` reads it on the device: then `isPrefix` is false.
+ *
+ * Interim for G200, for the list and for the suggestions. It goes at the pin that has the fix
+ */
+export function serverSearchOf(typed: string) {
+    const terms = searchTextOf(typed).split(' ')
+    const isLetterLeft = terms.length > 1 && lettersOf(terms.at(-1) ?? '') === 1
+    return {
+        text: (isLetterLeft ? terms.slice(0, -1) : terms).join(' '),
+        isPrefix: !isLetterLeft,
+    }
+}
+
+export type ServerSearch = ReturnType<typeof serverSearchOf>
+
 /**
  * The text for the search: each run of letters and digits is a term of its own, at most 16 terms and 256 bytes. No sign
  * stays, because with an `@` in a term the server looks for its words side by side.

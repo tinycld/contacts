@@ -1,7 +1,20 @@
 import { describe, expect, test } from 'vitest'
-import { searchTextOf } from './search-text'
+import { searchTextOf, serverSearchOf } from './search-text'
 
 const bytes = (text: string) => new TextEncoder().encode(text).length
+
+describe('serverSearchOf', () => {
+    // The interim for G200
+    test('one letter after a term stays on the device', () => {
+        expect(serverSearchOf('alice.j')).toEqual({ text: 'alice', isPrefix: false })
+        expect(serverSearchOf('zoe e\u0301')).toEqual({ text: 'zoe', isPrefix: false })
+    })
+
+    test('a longer last term, and a text of one term, go to the server', () => {
+        expect(serverSearchOf('alice.jo')).toEqual({ text: 'alice jo', isPrefix: true })
+        expect(serverSearchOf('j.')).toEqual({ text: 'j', isPrefix: true })
+    })
+})
 
 describe('searchTextOf', () => {
     test('an email is one term for each part', () => {

@@ -11,7 +11,9 @@ import {
     remove,
     rows,
     type SignedInClient,
+    settleJobs,
     startCoreServer,
+    startWithJobs,
     type TestServer,
     testClients,
     unseen,
@@ -35,7 +37,7 @@ let owner: SignedInClient
 let admin: SignedInClient
 
 beforeAll(async () => {
-    server = await startCoreServer()
+    server = await startWithJobs(() => startCoreServer())
     clients = testClients(server)
     owner = await clients.signIn('owner')
     admin = await clients.signIn('admin')
@@ -365,6 +367,62 @@ describe('contacts', () => {
             update(member, CONTACTS, contact.id, { uid: 'changed-by-web' })
         ).rejects.toMatchObject({ code: 'rejected', reason: 'uid_fixed' })
         expect(await storedIn(member, CONTACTS, contact.id)).toMatchObject({ uid: contact.uid })
+    })
+})
+
+describe('the labels of a contact', () => {
+    /** A new member with two contacts of one book, and one label on both. */
+    async function labelledContacts() {
+        const { member, book, contact } = await memberWithContact()
+        const other = await insert(member, CONTACTS, contactIn(book))
+        const label = await insert(member, 'core/labels', {
+            id: newId(),
+            name: 'Work',
+            color: '#336699',
+            scope: 'personal',
+            user: member.id,
+        })
+        for (const { id } of [contact, other]) {
+            await insert(member, 'core/label_assignments', {
+                id: newId(),
+                label: label.id,
+                user: member.id,
+                collection: CONTACTS,
+                record_id: id,
+            })
+        }
+        return { member, book, contact, other }
+    }
+
+    /** The ids of the records with a label, after the work of the server. */
+    async function labelled(member: SignedInClient) {
+        await settleJobs(server)
+        const assigned = await rows(member, 'core/label_assignments')
+        return assigned.map(row => row.record_id).sort()
+    }
+
+    test('the label count of a contact that is deleted permanently', async () => {
+        const { member, contact, other } = await labelledContacts()
+        await remove(member, CONTACTS, contact.id)
+        expect(await server.records.get(CONTACTS, contact.id)).toBeNull()
+        expect(await labelled(member)).toEqual([other.id])
+    })
+
+    test('a contact in Deleted keeps its labels, and a restore has them', async () => {
+        const { member, contact, other } = await labelledContacts()
+        const both = [contact.id, other.id].sort()
+        await update(member, CONTACTS, contact.id, { deleted_at: Date.now() })
+        expect(await labelled(member)).toEqual(both)
+        await update(member, CONTACTS, contact.id, { deleted_at: null })
+        expect(await labelled(member)).toEqual(both)
+    })
+
+    test('the contacts that go with their book lose their labels', async () => {
+        const { member, book, contact, other } = await labelledContacts()
+        await remove(member, BOOKS, book.id)
+        expect(await server.records.get(CONTACTS, contact.id)).toBeNull()
+        expect(await server.records.get(CONTACTS, other.id)).toBeNull()
+        expect(await labelled(member)).toEqual([])
     })
 })
 

@@ -151,34 +151,20 @@ function RowBody({
 
 // The swipe exists on native only
 function useSwipeActions(controls: RowControls): SwipeAction[] {
-    const warning = useThemeColor('warning')
-    const danger = useThemeColor('danger')
-    const success = useThemeColor('success')
-    const info = useThemeColor('info')
     if (controls.isDeleted) {
         return [
-            {
-                icon: RotateCcw,
-                label: 'Restore',
-                onPress: controls.onRestore,
-                backgroundColor: success,
-            },
-            {
-                icon: Trash2,
-                label: 'Delete',
-                onPress: controls.onPermanentDelete,
-                backgroundColor: danger,
-            },
+            { icon: RotateCcw, label: 'Restore', onPress: controls.onRestore, tone: 'success' },
+            { icon: Trash2, label: 'Delete', onPress: controls.onPermanentDelete, tone: 'danger' },
         ]
     }
     return [
-        { icon: Trash2, label: 'Delete', onPress: controls.onDelete, backgroundColor: danger },
-        { icon: Edit3, label: 'Edit', onPress: controls.onEdit, backgroundColor: info },
+        { icon: Trash2, label: 'Delete', onPress: controls.onDelete, tone: 'danger' },
+        { icon: Edit3, label: 'Edit', onPress: controls.onEdit, tone: 'info' },
         {
             icon: Star,
             label: controls.isFavorite ? 'Unstar' : 'Star',
             onPress: controls.onStar,
-            backgroundColor: warning,
+            tone: 'warning',
         },
     ]
 }

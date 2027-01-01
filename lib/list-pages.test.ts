@@ -77,6 +77,13 @@ describe('noticeOf', () => {
         )
     })
 
+    // The letter is read on the device, and only the first results of the server are here
+    test('a cut search with a letter on the device says that results can be missing', () => {
+        expect(noticeOf({ ...none, isSearchPart: true })).toBe(
+            'Some results can be missing. Type more to narrow the search.'
+        )
+    })
+
     test('a cut label says how many of its contacts the list has, and what the search finds', () => {
         expect(noticeOf({ ...none, labelShown: 950 })).toBe(
             'This label has more contacts than the list can show. The list shows 950 of them. The search here finds only these.'

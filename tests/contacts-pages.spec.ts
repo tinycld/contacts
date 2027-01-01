@@ -202,7 +202,7 @@ test('the list stops at 950 contacts and says so', async ({ page }) => {
     // One read for the chips of each of the five pages
     const chipReads = () => [...subs.open.values()].filter(read => read && isChipRead(read))
     await expect.poll(() => chipReads().length).toBe(5)
-    // A connection holds at most 100 (G194)
+    // A connection holds at most 100 subscriptions
     expect(subs.open.size).toBeLessThanOrEqual(100)
     test.info().annotations.push({ type: 'subscriptions', description: `${subs.open.size}` })
 

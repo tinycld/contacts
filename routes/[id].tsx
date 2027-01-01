@@ -71,20 +71,25 @@ interface ContactBodyProps {
 function ContactBody({ id, edit, canWrite }: ContactBodyProps) {
     const goBack = useNavigateBack(() => packageHref('contacts'))
     return (
-        <KeyboardScrollView className="bg-background" contentContainerClassName="p-5">
+        <View className="flex-1 bg-background">
             <DocumentTitle pkg="Contacts" title={edit.contact && displayNameOf(edit.contact)} />
-            <PageHeader onBack={goBack}>
-                <Actions edit={edit} isVisible={canWrite} />
-            </PageHeader>
-            <ContactTitle contact={edit.contact} />
-            <ContactLabels contactId={id} isEditable={canWrite} />
-            <ContactForm
-                control={edit.control}
-                isSubmitted={edit.isSubmitted}
-                onNameChange={edit.onNameChange}
-                isEditable={canWrite}
-            />
-        </KeyboardScrollView>
+            {/* Outside the scroll view, as on the page of a new contact: Save stays in view above a keyboard */}
+            <View className="px-5 pt-5">
+                <PageHeader onBack={goBack}>
+                    <Actions edit={edit} isVisible={canWrite} />
+                </PageHeader>
+            </View>
+            <KeyboardScrollView className="flex-1" contentContainerClassName="px-5 pb-5">
+                <ContactTitle contact={edit.contact} />
+                <ContactLabels contactId={id} isEditable={canWrite} />
+                <ContactForm
+                    control={edit.control}
+                    isSubmitted={edit.isSubmitted}
+                    onNameChange={edit.onNameChange}
+                    isEditable={canWrite}
+                />
+            </KeyboardScrollView>
+        </View>
     )
 }
 

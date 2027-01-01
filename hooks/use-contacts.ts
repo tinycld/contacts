@@ -7,6 +7,7 @@ import { useDebouncedValue } from '@tinycld/core/client/lib/use-debounced-value'
 import { useMemo, useState } from 'react'
 import {
     type ContactScope,
+    DEBOUNCE_MS,
     isListFull,
     isTooWide,
     MOST_FOUND,
@@ -15,12 +16,10 @@ import {
 } from '../lib/list-pages'
 import { matchesSearch } from '../lib/match-search'
 import { reloadCrashed } from '../lib/reload-crashed'
-import { searchTextOf } from '../lib/search-text'
+import { searchTextOf, serverSearchOf } from '../lib/search-text'
 import schema from '../schema'
 import { useContactsUIStore } from '../stores/contacts-ui-store'
 import { isServerSearch, searchContacts } from './use-contact-search'
-
-const DEBOUNCE_MS = 200
 
 /**
  * The contacts of a view, in the chosen order, in pages. The server filters and orders them. With a search text, the
@@ -35,18 +34,20 @@ export function useContactPages({ view, isFavorite, bookId }: ContactScope, type
 
     const isSearch = isServerSearch(typed)
     const debounced = useDebouncedValue(typed, DEBOUNCE_MS)
-    const text = isSearch && isServerSearch(debounced) ? searchTextOf(debounced) : ''
+    const { text, isPrefix } = serverSearchOf(
+        isSearch && isServerSearch(debounced) ? debounced : ''
+    )
     const source = useMemo(
         () =>
             text === ''
                 ? all
                 : searchContacts(
                       db,
-                      text,
+                      { text, isPrefix },
                       { view, isFavorite, bookId },
                       { field: sortField, direction: sortDirection }
                   ),
-        [db, all, text, view, isFavorite, bookId, sortField, sortDirection]
+        [db, all, text, isPrefix, view, isFavorite, bookId, sortField, sortDirection]
     )
 
     const pages = useLiveInfiniteQuery(
@@ -90,14 +91,20 @@ export function useContactPages({ view, isFavorite, bookId }: ContactScope, type
     const scopeKey = JSON.stringify([view, isFavorite, bookId, sortField, sortDirection])
     const answer = text !== '' && pages.isReady ? pages.data : undefined
     const isAnswerCut = source.size > MOST_FOUND
+    // The text with a letter that the server did not get, so the rows are filtered with it here
+    const answerRest = isPrefix ? null : debounced
     const [last, setLast] = useState<{
         key: string
         rows: typeof pages.data
         isCut: boolean
+        rest: string | null
     } | null>(null)
     if (!isSearch && last !== null) setLast(null)
-    else if (answer !== undefined && (last?.rows !== answer || last.isCut !== isAnswerCut)) {
-        setLast({ key: scopeKey, rows: answer, isCut: isAnswerCut })
+    else if (
+        answer !== undefined &&
+        (last?.rows !== answer || last.isCut !== isAnswerCut || last.rest !== answerRest)
+    ) {
+        setLast({ key: scopeKey, rows: answer, isCut: isAnswerCut, rest: answerRest })
     }
     const found = last?.key === scopeKey ? last : null
 
@@ -114,7 +121,9 @@ export function useContactPages({ view, isFavorite, bookId }: ContactScope, type
     // One letter narrows only a list that is all on the device: a part of a list would lose matches
     const isAllHere = !pages.isLoading && !pages.hasNextPage
     const listed = isSearch ? (found?.rows ?? []) : pages.data
-    const rows = rowsOf(listed, { hasNoWord, letter: isLetter && isAllHere ? typed : null })
+    const rest = isSearch ? (found?.rest ?? null) : null
+    const onDevice = isLetter && isAllHere ? typed : rest
+    const rows = rowsOf(listed, { hasNoWord, typed: onDevice })
     const hasNext = !isSearch && pages.hasNextPage
     const isFull = isListFull({ hasNext, shown: listed.length })
     const isNarrowed = isSearch || (isLetter && isAllHere)
@@ -131,7 +140,8 @@ export function useContactPages({ view, isFavorite, bookId }: ContactScope, type
         /** The number of rows of a narrowed list. Null when the server counts the view. */
         count: isNarrowed ? rows.length : null,
         notice: noticeOf({
-            isSearchCut: isSearch && Boolean(found?.isCut),
+            isSearchCut: isSearch && rest === null && Boolean(found?.isCut),
+            isSearchPart: rest !== null && Boolean(found?.isCut),
             isListFull: isFull,
             isLetterLeft: isLetter && !isAllHere && !pages.isLoading,
         }),
@@ -148,10 +158,10 @@ export function useContactPages({ view, isFavorite, bookId }: ContactScope, type
 
 function rowsOf<Row extends Parameters<typeof matchesSearch>[0]>(
     rows: Row[],
-    { hasNoWord, letter }: { hasNoWord: boolean; letter: string | null }
+    { hasNoWord, typed }: { hasNoWord: boolean; typed: string | null }
 ) {
     if (hasNoWord) return []
-    return letter === null ? rows : rows.filter(row => matchesSearch(row, letter))
+    return typed === null ? rows : rows.filter(row => matchesSearch(row, typed))
 }
 
 export type ContactSource = ReturnType<typeof useContactPages>

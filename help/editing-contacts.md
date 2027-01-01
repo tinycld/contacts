@@ -15,6 +15,10 @@ A contact needs a first name, a last name or a company. A contact from a phone
 that has only a full name keeps that name until you enter a first or a last name.
 A company alone does not change it.
 
+A contact from a phone can have a full name that is not the first and the last
+name, for example with a middle name. It keeps that name until you change the
+first or the last name.
+
 The star at the top marks the contact as a favorite. It saves at once. The labels
 save at once too. See [Labels](help://contacts:labels).
 

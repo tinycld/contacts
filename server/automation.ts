@@ -87,15 +87,21 @@ provideAutomation('contacts', definitions, {
             // `owner` is the owner of the rule, also in a rule of the organization: the contact goes into the book of
             // this person
             async run({ params, owner, write, skip }) {
-                const { first_name = '', last_name = '', email = '', company = '' } = params
-                if ([first_name, last_name, company].every(name => name.trim() === '')) {
+                // As the form of the app: trimmed, and null for an empty value
+                const columnOf = (key: string) => params[key]?.trim() || null
+                const names = {
+                    first_name: columnOf('first_name'),
+                    last_name: columnOf('last_name'),
+                    company: columnOf('company'),
+                }
+                if (Object.values(names).every(name => name === null)) {
                     return skip('The contact has no name.')
                 }
                 // `defaultBookOf` has full authority, so a person with no write access would get a book from it
                 await requirePackageWrite({ db, reject }, owner, 'contacts')
                 const book = await defaultBookOf(db, owner.id)
                 const uid = `urn:uuid:${crypto.randomUUID()}`
-                const contact = { book, uid, first_name, last_name, email, company }
+                const contact = { book, uid, ...names, email: columnOf('email') }
                 await write(tx => tx.create(CONTACTS, contact))
             },
         },

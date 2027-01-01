@@ -9,8 +9,8 @@ import { log } from '@tinycld/core/client/lib/logger'
 import { useDebouncedValue } from '@tinycld/core/client/lib/use-debounced-value'
 import { useEffect, useMemo } from 'react'
 import { isServerSearch } from '../hooks/use-contact-search'
-import { searchSuggestions } from '../lib/contact-suggestions'
-import { searchTextOf } from '../lib/search-text'
+import { searchSuggestions, suggestionsOf } from '../lib/contact-suggestions'
+import { serverSearchOf } from '../lib/search-text'
 import { displayNameOf } from '../shared/contact-name'
 
 const DEBOUNCE_MS = 200
@@ -18,10 +18,11 @@ const DEBOUNCE_MS = 200
 function useContactSuggestions(typed: string): readonly ContactSuggestion[] {
     const db = useDb()
     const debounced = useDebouncedValue(typed, DEBOUNCE_MS)
-    const text = isServerSearch(typed) && isServerSearch(debounced) ? searchTextOf(debounced) : ''
+    const isSearch = isServerSearch(typed) && isServerSearch(debounced)
+    const { text, isPrefix } = serverSearchOf(isSearch ? debounced : '')
     const source = useMemo(
-        () => (db === null || text === '' ? null : searchSuggestions(db, text)),
-        [db, text]
+        () => (db === null || text === '' ? null : searchSuggestions(db, { text, isPrefix })),
+        [db, text, isPrefix]
     )
     const { data, isLoadingError, isCrashed } = useLiveQuery({
         queryKey: ['contact-suggestions', source?.id ?? ''],
@@ -41,7 +42,7 @@ function useContactSuggestions(typed: string): readonly ContactSuggestion[] {
         log.error('contacts.suggestions', error)
     }, [isFailed, source])
 
-    return (data ?? []).map(contact => ({
+    return suggestionsOf(data ?? [], debounced).map(contact => ({
         id: contact.id,
         name: displayNameOf(contact),
         email: contact.email ?? '',

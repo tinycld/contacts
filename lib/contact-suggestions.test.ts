@@ -15,18 +15,22 @@ import {
     testClients,
 } from '@tinycld/core/server-test-helpers'
 import { afterAll, beforeAll, expect, test } from 'vitest'
-import { MOST_SUGGESTIONS, searchSuggestions } from './contact-suggestions'
+import { MOST_SUGGESTIONS, searchSuggestions, suggestionsOf } from './contact-suggestions'
+import { MOST_FOUND } from './list-pages'
+import { serverSearchOf } from './search-text'
 
 const CONTACTS = 'contacts/contacts'
 
 let server: TestServer
 let clients: ReturnType<typeof testClients>
 let db: Db | undefined
+let signedIn = ''
 
 beforeAll(async () => {
     server = await startWithJobs(() => startCoreServer())
     clients = testClients(server)
     const { id, token } = await server.signIn({ role: 'member' })
+    signedIn = id
     const auth = (() => token) as unknown as Parameters<typeof openDb>[0]['auth']
     db = openDb({ url: server.url, auth }, id)
     await settleJobs(server)
@@ -75,7 +79,7 @@ async function seed(user: string, other: SignedInClient) {
 
 async function suggested(text: string) {
     if (db === undefined) throw new Error('no data of the user')
-    const source = searchSuggestions(db, text)
+    const source = searchSuggestions(db, serverSearchOf(text))
     const found = createLiveQueryCollection({
         query: q =>
             q
@@ -83,12 +87,26 @@ async function suggested(text: string) {
                 .orderBy(({ contact }) => contact.first_name)
                 .orderBy(({ contact }) => contact.id),
     })
-    return (await found.toArrayWhenReady()).map(row => row.first_name)
+    const rows = suggestionsOf(await found.toArrayWhenReady(), text)
+    // A connection holds at most 8 live searches
+    await found.cleanup()
+    await source.cleanup()
+    return rows.map(row => row.first_name)
 }
 
 // Not one with no email, not a deleted one, not one of another user, and not a match in the notes
 test('the suggestions are the own contacts with an email that match by name or email', async () => {
     expect(await suggested('qu')).toEqual(['Quinn', 'Rhea'])
+})
+
+// G200: the server takes one letter after a word as a whole word, so the device reads it in the rows that came
+test('a letter after a word is the start of a name or a part of an email', async () => {
+    expect(await suggested('ada.e')).toEqual(['Ada'])
+    expect(await suggested('ada@example.t')).toEqual(['Ada'])
+    // 'quiet' is in the notes, which a suggestion does not search
+    expect(await suggested('ada.q')).toEqual([])
+    // The first 8 by name do not have the word, so the server must give more than 8
+    expect(await suggested('example.z')).toHaveLength(MOST_SUGGESTIONS)
 })
 
 test('the suggestions are at most 8, the first by name', async () => {
@@ -102,4 +120,17 @@ test('the suggestions are at most 8, the first by name', async () => {
         'Zoe07',
         'Zoe08',
     ])
+})
+
+// G200: the server cuts by name before the device reads the letter, so it must give as many rows as it can
+test('a letter after a word finds a contact behind 200 others by name', async () => {
+    const book = await bookOf(signedIn)
+    const add = (first_name: string, email: string) =>
+        server.records.create(CONTACTS, contact(book, { first_name, email }))
+    for (let number = 0; number < MOST_FOUND; number += 1) {
+        await add(`Bea${number}`, `bea${number}@crowd.test`)
+    }
+    await add('Yara', 'yara@crowd.test')
+    await settleJobs(server)
+    expect(await suggested('crowd.y')).toEqual(['Yara'])
 })

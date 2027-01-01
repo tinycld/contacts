@@ -46,6 +46,9 @@ export function ListHeader({ list }: { list: ContactList }) {
                     placeholderTextColor={placeholderColor}
                     value={list.typed}
                     onChangeText={list.setTyped}
+                    // A name or an email is not a sentence
+                    autoCorrect={false}
+                    autoCapitalize="none"
                     className="min-w-0 grow rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground md:w-[250px] md:grow-0"
                     style={isFinger ? FINGER_HEIGHT : undefined}
                 />

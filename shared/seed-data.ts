@@ -323,6 +323,9 @@ export const CROWDED = {
     second: { name: 'Night shift', color: '#3949ab' },
 } as const
 
+/** A second book of `user@tinycld.org` that is too large to delete, only in the environment `test-contacts-bigbook`. */
+export const BIG_BOOK = { name: 'Big book', count: 251 } as const
+
 /** The contacts of a second book of `user@tinycld.org`, only in the environment `test-lists`. */
 export const FAMILY_CONTACTS: readonly SeedContact[] = [
     {
@@ -337,3 +340,53 @@ export const FAMILY_CONTACTS: readonly SeedContact[] = [
         uid: uid(201),
     },
 ]
+
+const MANY_FIRST_NAMES = (
+    'Ada Amir Anna Bela Boris Cara Chen Dara Dmitri Elena Emil Farah Felix Gita Goran Hana Hugo Ines Ivan ' +
+    'Jana Jonas Kaito Karin Lars Lena Marek Mira Nadia Nils Olga Omar Petra Pavel Qadir Rosa Ruben Sana ' +
+    'Sven Tara Timo Uma Ulric Vera Viktor Wim Wren Yusuf Yara Zoran Zita'
+).split(' ')
+
+const MANY_LAST_NAMES = (
+    'Abbott Acker Adler Ahmed Albers Amsel Arndt Avila Baird Barta Bauer Beck Berg Blum Boone Brandt Braun ' +
+    'Busch Carver Cerny Cole Conti Cruz Dahl Dalton Decker Diaz Dietz Doyle Dubois Eder Egger Ellis Engel ' +
+    'Faber Falk Fink Fischer Flores Frank Franz Frey Fuchs Gale Garza Geier Gold Graf Gross Gruber Haas Hahn ' +
+    'Hale Hartl Haupt Heller Hess Hirsch Hoff Holm Horn Huber Hunt Ito Jager Jahn Jensen Jung Kade Kahn Kaiser ' +
+    'Keller Kern Kirby Klein Koch Kohl Kolar Kraus Kruger Kuhn Lang Lantos Lehmann Lorenz Lutz Maas Mahler ' +
+    'Maier Marx Meyer Moreau Moser Nagel Neumann Novak Oster Pohl Reuter Roth'
+).split(' ')
+
+const MANY_COMPANIES = ['', 'Acme Corp', 'Globex Inc', 'Initech', 'Umbrella LLC', 'Hooli']
+const MANY_JOBS = ['', 'Designer', 'Software Engineer', 'Product Manager', 'Analyst']
+
+/**
+ * The contacts that `user@tinycld.org` has more of, only in the environment `test-many-contacts`. The measure of
+ * `tests/measure/` uses them.
+ */
+export const MANY = { count: MANY_FIRST_NAMES.length * MANY_LAST_NAMES.length } as const
+
+const pick = (values: readonly string[], index: number) => values[index % values.length] ?? ''
+
+/** Contact `number`, from 1 to `MANY.count`. Each number gives another name and email. */
+export function manyContact(number: number): SeedContact {
+    const index = number - 1
+    const first_name = pick(MANY_FIRST_NAMES, index)
+    const last_name = pick(MANY_LAST_NAMES, Math.floor(index / MANY_FIRST_NAMES.length))
+    return {
+        first_name,
+        last_name,
+        email: `${first_name}.${last_name}.${number}@example.com`.toLowerCase(),
+        phone: `(555) ${String(number).padStart(7, '0')}`,
+        company: pick(MANY_COMPANIES, index),
+        job_title: pick(MANY_JOBS, index),
+        favorite: number % 11 === 0,
+        notes: number % 7 === 0 ? `Met ${first_name} at a conference.` : '',
+        uid: `urn:uuid:00000000-0000-4000-c000-${String(number).padStart(12, '0')}`,
+    }
+}
+
+/** The names of the labels of contact `number` of `MANY`. */
+export function manyLabels(number: number): string[] {
+    const steps = [5, 10, 50]
+    return LABELS.filter((_, index) => number % (steps[index] ?? 0) === 0).map(label => label.name)
+}

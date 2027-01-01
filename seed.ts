@@ -1,10 +1,14 @@
 import { defineSeed, type SeedContext } from '@ferrobase/client/seed'
 import {
+    BIG_BOOK,
     CONTACTS,
     CROWDED,
     FAMILY_CONTACTS,
     LABEL_ASSIGNMENTS,
     LABELS,
+    MANY,
+    manyContact,
+    manyLabels,
     OTHER_CONTACTS,
     PAGED,
     pagedName,
@@ -20,17 +24,66 @@ export default defineSeed(async ctx => {
     const owner = await userOf(ctx, OWNER)
     const ids = await putContacts(ctx, await putBook(ctx, OWNER, owner), CONTACTS)
     await putLabels(ctx, owner, ids)
+    if (ctx.env === 'test-many-contacts') await putManyContacts(ctx, owner)
     // `test-setup-alone` has only the owner
     const other = await ctx.users.get(OTHER)
     if (other === null) return
     await putContacts(ctx, await putBook(ctx, OTHER, other.id), OTHER_CONTACTS)
     if (ctx.env === 'test-lists') await putListCases(ctx, owner, other.id)
     if (ctx.env === 'test-contacts-names') await putPhoneName(ctx, owner)
+    if (ctx.env === 'test-contacts-bigbook') await putBigBook(ctx, owner)
     if (ctx.env === 'test-contacts-pages') {
         await putPagedContacts(ctx)
         await putCrowdedLabel(ctx)
     }
 })
+
+// A transaction has 1 s of CPU, and its hooks have limits of their own
+const MANY_AT_ONCE = 100
+
+// For `tests/measure/`. Thousands of `ctx.put` are one transaction each, so these rows go in batches with `ctx.db`. The
+// seed does not own them: a second run finds a batch and leaves it
+async function putManyContacts(ctx: SeedContext, owner: string) {
+    const book = await putBook(ctx, OWNER, owner)
+    for (let first = 1; first <= MANY.count; first += MANY_AT_ONCE) {
+        if (await ctx.db.get('contacts/contacts', ctx.id(`contact:many${first}`))) continue
+        const last = Math.min(first + MANY_AT_ONCE - 1, MANY.count)
+        await ctx.db.transaction(async tx => {
+            for (let number = first; number <= last; number += 1) {
+                const id = ctx.id(`contact:many${number}`)
+                await tx.create('contacts/contacts', { id, book, ...manyContact(number) })
+                for (const name of manyLabels(number)) {
+                    await tx.create('core/label_assignments', {
+                        id: ctx.id(`assignment:many${number}:${name}`),
+                        label: ctx.id(`label:${name}`),
+                        user: owner,
+                        collection: 'contacts/contacts',
+                        record_id: id,
+                    })
+                }
+            }
+        })
+    }
+}
+
+// For `contacts-books.spec.ts`
+async function putBigBook(ctx: SeedContext, owner: string) {
+    const book = ctx.id('book:big')
+    await ctx.put('contacts/books', { id: book, owner, name: BIG_BOOK.name })
+    // As `putManyContacts`: in batches, and a second run finds a batch and leaves it
+    for (let first = 1; first <= BIG_BOOK.count; first += MANY_AT_ONCE) {
+        if (await ctx.db.get('contacts/contacts', ctx.id(`contact:big${first}`))) continue
+        const last = Math.min(first + MANY_AT_ONCE - 1, BIG_BOOK.count)
+        await ctx.db.transaction(async tx => {
+            for (let number = first; number <= last; number += 1) {
+                const id = ctx.id(`contact:big${number}`)
+                const first_name = `Big${String(number).padStart(3, '0')}`
+                const uid = `urn:uuid:00000000-0000-4000-d000-${String(number).padStart(12, '0')}`
+                await tx.create('contacts/contacts', { id, book, first_name, uid })
+            }
+        })
+    }
+}
 
 // For `contacts-names.spec.ts`: a contact as a phone makes it, with only a full name. The server keeps that name only
 // for a write that has a card. The form trims a phone, so a save that writes this untouched one would change it

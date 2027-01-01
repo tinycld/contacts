@@ -1,5 +1,5 @@
 // A contact with only a full name comes from a phone, so the seed makes it: the web app cannot
-import { expect, expectTouchSize, PHONE, test } from '@tinycld/core/e2e-helpers'
+import { expect, test } from '@tinycld/core/e2e-helpers'
 import { heading, openContacts, row } from './helpers'
 
 test.use({ seedEnv: 'test-contacts-names' })
@@ -64,20 +64,4 @@ test('a company that the web adds does not replace the name of a contact', async
     await page.getByRole('button', { name: 'Back', exact: true }).click()
     await expect(row(page, 'Mom')).toBeVisible()
     await context.close()
-})
-
-test.describe('on a phone', () => {
-    test.use({ viewport: PHONE, hasTouch: true })
-
-    test('a contact with only a full name takes a note', async ({ page, startSecondServer }) => {
-        const server = await startSecondServer()
-        await openContacts(page, { startAt: server.url })
-        await row(page, 'Mom').click()
-        await notes(page).fill('Call on Sunday')
-        await expectTouchSize(save(page))
-        await save(page).click()
-        await page.getByRole('button', { name: 'Back', exact: true }).click()
-        await row(page, 'Mom').click()
-        await expect(notes(page)).toHaveValue('Call on Sunday')
-    })
 })

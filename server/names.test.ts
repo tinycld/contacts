@@ -126,4 +126,20 @@ describe('a full name that a client sends', () => {
         await update(member, CONTACTS, made.id, { favorite: true })
         expect(await stored(made.id)).toMatchObject({ full_name: 'Dr. Ada Lovelace' })
     })
+
+    test('a company that the web adds to a person keeps the full name of the card', async () => {
+        const values = {
+            first_name: 'Ada',
+            last_name: 'Byron',
+            full_name: 'Ada Augusta Byron',
+            vcf: CARD,
+        }
+        const made = contact(values)
+        await server.records.create(CONTACTS, made)
+        await update(member, CONTACTS, made.id, { company: 'Acme' })
+        expect(await stored(made.id)).toMatchObject({
+            company: 'Acme',
+            full_name: 'Ada Augusta Byron',
+        })
+    })
 })

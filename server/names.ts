@@ -55,7 +55,7 @@ hooks.before(CONTACTS, 'create', async ({ record, db }) => {
     if (!record.vcf) record.full_name = fullNameOf(record)
 })
 
-// A web edit keeps the full name of a card from a phone, see `fullNameAfter`
+// A web edit keeps the full name of a card from a phone until the first or the last name changes, see `fullNameAfter`
 hooks.before(CONTACTS, 'update', async ({ record, old, db }) => {
     requireUid(record.uid)
     // `dav` does not write the UID of a stored card again, so the row and the card would then differ

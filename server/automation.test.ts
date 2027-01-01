@@ -311,6 +311,27 @@ describe('the action that adds a contact', () => {
         ])
     })
 
+    test('the action trims the values and stores null for an empty one', async () => {
+        const member = await newUser('member')
+        const rule = await makeRule(
+            member,
+            'contact-added',
+            addContact({ first_name: '  Grace ', last_name: ' ', company: ' Engines ' })
+        )
+        const { id } = await addOf(member)
+        expect(await runsOf(member, rule)).toMatchObject([{ results: [{ status: 'ok' }] }])
+        const added = (await contactsOf(member)).filter(row => row.id !== id)
+        expect(added).toEqual([
+            expect.objectContaining({
+                first_name: 'Grace',
+                last_name: null,
+                email: null,
+                company: 'Engines',
+                full_name: 'Grace',
+            }),
+        ])
+    })
+
     test('the action with no name is skipped', async () => {
         const member = await newUser('member')
         const then = addContact({ first_name: ' ', email: 'nobody@example.test' })

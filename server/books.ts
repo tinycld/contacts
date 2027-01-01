@@ -62,9 +62,26 @@ function requireName(name: string) {
 hooks.before(BOOKS, 'create', ({ record }) => requireName(record.name))
 hooks.before(BOOKS, 'update', ({ record }) => requireName(record.name))
 
-hooks.before('contacts/books', 'delete', ({ record, authority }) => {
-    if (authority === 'user' && record.default_for !== null) {
+// Interim for G199: the delete of a book removes its contacts in one transaction, and the audit hook of core runs for
+// all of them under one CPU limit. Above about 1,000 contacts the delete fails. This goes at the pin that has the fix
+const MOST_DELETED_WITH_BOOK = 250
+
+hooks.before('contacts/books', 'delete', async ({ record, authority, db }) => {
+    if (authority !== 'user') return
+    if (record.default_for !== null) {
         throw reject('default_book', 'Your main address book cannot be deleted.')
+    }
+    // A contact in Deleted counts too: its row goes with the book
+    const held = await db.find('contacts/contacts', {
+        where: { book: { _eq: record.id } },
+        fields: ['id'],
+        limit: MOST_DELETED_WITH_BOOK + 1,
+    })
+    if (held.length > MOST_DELETED_WITH_BOOK) {
+        throw reject(
+            'book_too_large',
+            `This address book has more than ${MOST_DELETED_WITH_BOOK} contacts. Delete contacts permanently first.`
+        )
     }
 })
 

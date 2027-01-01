@@ -1,5 +1,5 @@
 // The address books over CardDAV, as a phone uses them: HTTP Basic with an app password
-import { newId, type Row } from '@ferrobase/client'
+import { newId, type Row, type WriteOp } from '@ferrobase/client'
 import {
     insert,
     rows,
@@ -237,6 +237,16 @@ describe('the cards', () => {
         await webEdit(ada, id, { company: null })
         expect(await contactOf(id)).toMatchObject({ full_name: 'Mom', company: null })
         expect(linesOf((await dav(ada, 'GET', path)).text)).toContain('FN:Mom')
+    })
+
+    test('a company that the web changes keeps an FN that is not the first and last name', async () => {
+        const { path, id } = await fromPhone(ada, uid =>
+            vcard(`UID:${uid}`, 'FN:Ada Augusta Byron', 'N:Byron;Ada;;;', 'ORG:Engines')
+        )
+        await webEdit(ada, id, { company: 'Acme' })
+        expect(await contactOf(id)).toMatchObject({ full_name: 'Ada Augusta Byron' })
+        const lines = linesOf((await dav(ada, 'GET', path)).text)
+        expect(lines).toEqual(expect.arrayContaining(['FN:Ada Augusta Byron', 'ORG:Acme']))
     })
 
     test('a first name that the web adds replaces the name of a card', async () => {
@@ -499,6 +509,30 @@ describe('the access', () => {
         expect(await contactOf(id)).toMatchObject({ book: member.book })
     })
 
+    // As in the app (CONVERSION.md "Package access"): the guard refuses the writes, and the rules of the schema decide
+    // the reads. So the level `none` does not hide the own rows, also from a phone
+    test('a user with no access to contacts still reads the own book by CardDAV and writes nothing', async () => {
+        const member = await newPhone('member')
+        const { uid, path, id } = await fromPhone(member)
+        await insert(owner, 'core/org_pkg_access', {
+            id: newId(),
+            user: member.id,
+            pkg: 'contacts',
+            access: 'none',
+        })
+        const listed = await dav(member, 'PROPFIND', bookPath(member), { headers: { depth: '1' } })
+        expect(listed.status, listed.text).toBe(207)
+        expect(listed.text).toContain(path)
+        const read = await dav(member, 'GET', path)
+        expect(read.status, read.text).toBe(200)
+        expect(read.text).toContain('FN:Ada Byron')
+        const changed = await put(member, path, adaCard(uid).replace('+44 1', '+44 9'))
+        expect(changed.status, changed.text).toBe(403)
+        const removed = await dav(member, 'DELETE', path)
+        expect(removed.status, removed.text).toBe(403)
+        expect(await contactOf(id)).toMatchObject({ phone: '+44 1', deleted_at: null })
+    })
+
     test('an app password for mail gives no access', async () => {
         const member = await newPhone('member')
         const { path } = await fromPhone(member)
@@ -515,6 +549,29 @@ describe('the access', () => {
         // `dav` gives the phone this code, not the reason of the hook
         expect(answer.text).toContain('<F:code>rule_denied</F:code>')
         expect(await server.records.get(BOOKS, member.book)).not.toBeNull()
+    })
+
+    test('a DELETE of a book with 251 contacts is refused', async () => {
+        const member = await newPhone('member')
+        const path = newBookPath(member)
+        expect((await makeBook(member, path, 'Work')).status).toBe(201)
+        const book = (await booksOf(member, member)).find(found => found.name === 'Work')
+        const ops: WriteOp[] = Array.from({ length: 251 }, () => ({
+            op: 'insert',
+            collection: CONTACTS,
+            row: { id: newId(), book: String(book?.id), first_name: 'Ada', uid: newId() },
+        }))
+        for (let first = 0; first < ops.length; first += 100) {
+            await member.connection.write(ops.slice(first, first + 100))
+        }
+        const answer = await dav(member, 'DELETE', path)
+        expect(answer.status, answer.text).toBe(403)
+        // `dav` gives the phone this code, not the reason and not the message of the hook
+        expect(answer.text).toBe(
+            '<?xml version="1.0" encoding="utf-8"?><D:error xmlns:D="DAV:" xmlns:F="urn:ferrobase:dav"><D:need-privileges/><F:code>rule_denied</F:code></D:error>'
+        )
+        expect(await server.records.get(BOOKS, String(book?.id))).not.toBeNull()
+        expect(await rows(member, CONTACTS)).toHaveLength(251)
     })
 
     test('the audit entry of a write has the user', async () => {

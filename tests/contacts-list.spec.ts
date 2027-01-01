@@ -63,6 +63,24 @@ test('finds a contact by a partial email address that skips a token', async ({ p
     await expect(row(page, 'Bob Smith')).toHaveCount(0)
 })
 
+test('a search finds a contact by a start of the email with one letter last', async ({ page }) => {
+    await openContacts(page)
+    await searchBox(page).fill('alice.j')
+    await expect(row(page, 'alice.johnson@example.com')).toBeVisible()
+    await expect(heading(page, 'Contacts (1)')).toBeVisible()
+    await searchBox(page).fill('alice.z')
+    await expect(page.getByText('No contacts match your search.')).toBeVisible()
+})
+
+// A name or an email is not a sentence
+test('the search box corrects no word and adds no capital', async ({ page }) => {
+    await openContacts(page)
+    const box = searchBox(page)
+    await expect(box).toHaveAttribute('autocapitalize', 'none')
+    await expect(box).toHaveAttribute('autocorrect', 'off')
+    await expect(box).toHaveAttribute('spellcheck', 'false')
+})
+
 test('a search finds a job title', async ({ page }) => {
     await openContacts(page)
     await searchBox(page).fill('Data Scientist')
