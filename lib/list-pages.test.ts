@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { countOf, cutLabel, isTooWide, MOST_OF_LABEL, noticeOf } from './list-pages'
+import { countOf, cutLabel, isPageFailed, isTooWide, MOST_OF_LABEL, noticeOf } from './list-pages'
 
 const groups = [
     { book: 'main', favorite: true, contacts: 2 },
@@ -37,6 +37,32 @@ describe('cutLabel', () => {
         const cut = cutLabel(rows)
         expect(cut.isCut).toBe(true)
         expect(cut.rows).toEqual(rows.slice(1))
+    })
+})
+
+describe('isPageFailed', () => {
+    const list = {}
+    const asked = { list, pages: 2 }
+    const failed = {
+        collection: list,
+        pages: [[]],
+        isFetchingNextPage: false,
+        hasNextPage: true,
+    }
+
+    test('a page that was asked for and did not come', () => {
+        expect(isPageFailed(asked, failed)).toBe(true)
+    })
+
+    test('a page that is on its way, that came, or that another list asked for', () => {
+        expect(isPageFailed(asked, { ...failed, isFetchingNextPage: true })).toBe(false)
+        expect(isPageFailed(asked, { ...failed, pages: [[], []] })).toBe(false)
+        expect(isPageFailed(asked, { ...failed, collection: {} })).toBe(false)
+    })
+
+    // Deletes can remove each row after the loaded pages: there is no page to try again
+    test('a list with no next page', () => {
+        expect(isPageFailed(asked, { ...failed, hasNextPage: false })).toBe(false)
     })
 })
 

@@ -88,17 +88,19 @@ test('one letter does not narrow a list that is not all on the device', async ({
     await expect(heading(page, all)).toBeVisible()
 })
 
-/** While `isRefused` is true, the server refuses each read of contacts after the first page. */
-async function refuseNextPages(page: Page) {
-    const state = { isRefused: true, pages: 0 }
+/**
+ * While `isRefused` is true, the server refuses each new read of contacts after the first page, as it does when the
+ * connection has no more subscriptions. A refused page also makes the client ask for all rows at once.
+ */
+async function refuseNextReads(page: Page) {
+    const state = { isRefused: true, reads: 0 }
     await page.routeWebSocket(/./, socket => {
         const server = socket.connectToServer()
         socket.onMessage(message => {
             const frame = JSON.parse(String(message))
-            const isList =
-                frame.t === 'sub' && frame.collection === 'contacts/contacts' && frame.orderBy
-            if (isList) state.pages += 1
-            if (!isList || !state.isRefused || state.pages === 1) return server.send(message)
+            const isRead = frame.t === 'sub' && frame.collection === 'contacts/contacts'
+            if (isRead) state.reads += 1
+            if (!isRead || !state.isRefused || state.reads === 1) return server.send(message)
             // The answer of a connection that has no more subscriptions, the end of a very long list
             const code = 'too_many_subscriptions'
             socket.send(JSON.stringify({ t: 'error', id: frame.id, code, message: code }))
@@ -108,7 +110,7 @@ async function refuseNextPages(page: Page) {
 }
 
 test('a next page that the server refuses says so, and the rows stay', async ({ page }) => {
-    const server = await refuseNextPages(page)
+    const server = await refuseNextReads(page)
     await openPaged(page)
     const failure = page.getByText('More contacts did not load.', { exact: true })
     await rows(page).first().hover()
@@ -119,6 +121,18 @@ test('a next page that the server refuses says so, and the rows stay', async ({ 
     await expect(rows(page).first()).toBeVisible()
     await expect(page.getByText('Your contacts did not load.')).toHaveCount(0)
 
+    // Only the button asks again: the end of the list, reached once more, sends no read
+    await page.mouse.wheel(0, -4000)
+    await expect(failure).not.toBeInViewport()
+    await expect(async () => {
+        await page.mouse.wheel(0, 4000)
+        await expect(failure).toBeInViewport({ timeout: 250 })
+    }).toPass()
+    // The first page, the refused one, and the read of all rows that follows it
+    expect(server.reads).toBe(3)
+
+    // After "Try again", the rows come back by the loader's read of all 220 rows, not by a page read.
+    // Above 10,000 rows the server refuses that read.
     server.isRefused = false
     await page.getByRole('button', { name: 'Try again', exact: true }).click()
     await wheelToRow(page, last)

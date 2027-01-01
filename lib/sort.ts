@@ -14,7 +14,8 @@ export const DEFAULT_SORT: Sort = { sortField: 'first_name', sortDirection: 'asc
 
 /**
  * The order of a name field of the list. A contact can have no such name, and those are last: with them first, a page
- * that ends on one reads all contacts, which fails above 10,000 (a limit of Ferrobase).
+ * that ends on one reads all contacts, which fails above 10,000 (a limit of Ferrobase, G194 in `FERROBASE-GAPS.md` of
+ * core).
  */
 export const nameOrderOf = (direction: SortDirection) => ({ direction, nulls: 'last' }) as const
 

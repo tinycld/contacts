@@ -49,6 +49,27 @@ export function cutLabel<Row extends { assignment: string }>(rows: Row[]) {
     return { rows: rows.filter(row => row.assignment < firstLeft), isCut: true }
 }
 
+/**
+ * A next page that the list asked for and that did not come. It gives no error: the list stays as long as it was. With
+ * no next page left, there is nothing to ask for again.
+ */
+export function isPageFailed(
+    asked: { list: unknown; pages: number },
+    now: {
+        collection: unknown
+        pages: readonly unknown[]
+        isFetchingNextPage: boolean
+        hasNextPage: boolean
+    }
+) {
+    return (
+        asked.list === now.collection &&
+        asked.pages > now.pages.length &&
+        !now.isFetchingNextPage &&
+        now.hasNextPage
+    )
+}
+
 /** The server refuses a search whose words are in too many rows. The same text fails again. */
 export function isTooWide(error: { code?: string } | undefined, isSearch: boolean) {
     return isSearch && error?.code === 'too_many_rows'

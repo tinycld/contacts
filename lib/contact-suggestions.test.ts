@@ -15,7 +15,12 @@ import {
     testClients,
 } from '@tinycld/core/server-test-helpers'
 import { afterAll, beforeAll, expect, test } from 'vitest'
-import { MOST_SUGGESTIONS, searchSuggestions, suggestionsOf } from './contact-suggestions'
+import {
+    MOST_SUGGESTIONS,
+    searchSuggestions,
+    suggestionRows,
+    suggestionsOf,
+} from './contact-suggestions'
 import { MOST_FOUND } from './list-pages'
 import { serverSearchOf } from './search-text'
 
@@ -80,13 +85,7 @@ async function seed(user: string, other: SignedInClient) {
 async function suggested(text: string) {
     if (db === undefined) throw new Error('no data of the user')
     const source = searchSuggestions(db, serverSearchOf(text))
-    const found = createLiveQueryCollection({
-        query: q =>
-            q
-                .from({ contact: source })
-                .orderBy(({ contact }) => contact.first_name)
-                .orderBy(({ contact }) => contact.id),
-    })
+    const found = createLiveQueryCollection({ query: q => suggestionRows(q, source) })
     const rows = suggestionsOf(await found.toArrayWhenReady(), text)
     // A connection holds at most 8 live searches
     await found.cleanup()
@@ -120,6 +119,16 @@ test('the suggestions are at most 8, the first by name', async () => {
         'Zoe07',
         'Zoe08',
     ])
+})
+
+// The order of the list and of the server search: a contact with no first name is the last one
+test('a contact with no first name is suggested after the named ones', async () => {
+    const book = await bookOf(signedIn)
+    const add = (values: Row) => server.records.create(CONTACTS, contact(book, values))
+    await add({ last_name: 'Nameless', email: 'nameless@order.test' })
+    await add({ first_name: 'Ola', email: 'ola@order.test' })
+    await settleJobs(server)
+    expect(await suggested('order')).toEqual(['Ola', null])
 })
 
 // G200: the server cuts by name before the device reads the letter, so it must give as many rows as it can

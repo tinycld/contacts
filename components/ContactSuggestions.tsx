@@ -9,7 +9,7 @@ import { log } from '@tinycld/core/client/lib/logger'
 import { useDebouncedValue } from '@tinycld/core/client/lib/use-debounced-value'
 import { useEffect, useMemo } from 'react'
 import { isServerSearch } from '../hooks/use-contact-search'
-import { searchSuggestions, suggestionsOf } from '../lib/contact-suggestions'
+import { searchSuggestions, suggestionRows, suggestionsOf } from '../lib/contact-suggestions'
 import { serverSearchOf } from '../lib/search-text'
 import { displayNameOf } from '../shared/contact-name'
 
@@ -26,13 +26,7 @@ function useContactSuggestions(typed: string): readonly ContactSuggestion[] {
     )
     const { data, isLoadingError, isCrashed } = useLiveQuery({
         queryKey: ['contact-suggestions', source?.id ?? ''],
-        query: q =>
-            source === null
-                ? null
-                : q
-                      .from({ contact: source })
-                      .orderBy(({ contact }) => contact.first_name)
-                      .orderBy(({ contact }) => contact.id),
+        query: q => (source === null ? null : suggestionRows(q, source)),
     })
     // A field with no suggestions is still usable, so a failure only goes to the log
     const isFailed = isLoadingError || isCrashed

@@ -1,11 +1,12 @@
 // The search of the contact suggestions. It is here, and not in `hooks/`, so that Vitest runs its test
 import { type FerrobaseCollection, ferrobaseSearch } from '@ferrobase/client'
 import { and, eq, isNull, not } from '@ferrobase/client/schema'
-import { BasicIndex, createCollection } from '@tanstack/react-db'
+import { BasicIndex, createCollection, type InitialQueryBuilder } from '@tanstack/react-db'
 import type { Db } from '@tinycld/core/client/lib/data'
 import schema from '../schema'
 import { matchesSearch, type Searchable } from './match-search'
 import type { ServerSearch } from './search-text'
+import { nameOrderOf } from './sort'
 
 /** The server gives a connection 8 live searches. Each text that a person types is one, so an old one must end soon. */
 export const SEARCH_GC_MS = 100
@@ -54,6 +55,14 @@ export function searchSuggestions(db: Db, { text, isPrefix }: ServerSearch) {
         defaultIndexType: BasicIndex<string>,
     })
     return found as unknown as Contacts
+}
+
+/** The rows of a search of suggestions, in the order that the recipient field shows them. */
+export function suggestionRows(q: InitialQueryBuilder, source: Contacts) {
+    return q
+        .from({ contact: source })
+        .orderBy(({ contact }) => contact.first_name, nameOrderOf('asc'))
+        .orderBy(({ contact }) => contact.id)
 }
 
 /** The suggestions of the rows of a search: those that have each term of the typed text, at most 8. */

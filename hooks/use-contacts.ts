@@ -8,6 +8,7 @@ import { useMemo, useState } from 'react'
 import {
     type ContactScope,
     DEBOUNCE_MS,
+    isPageFailed,
     isTooWide,
     MOST_FOUND,
     noticeOf,
@@ -108,12 +109,8 @@ export function useContactPages({ view, isFavorite, bookId }: ContactScope, type
     }
     const found = last?.key === scopeKey ? last : null
 
-    // A page that fails gives no error: the list only stays as long as it was
     const [asked, setAsked] = useState({ list: pages.collection, pages: 1 })
-    const isNextFailed =
-        asked.list === pages.collection &&
-        asked.pages > pages.pages.length &&
-        !pages.isFetchingNextPage
+    const isNextFailed = isPageFailed(asked, pages)
 
     // A text of signs alone has no word, so it finds nothing
     const hasNoWord = isSearch && searchTextOf(typed) === ''
