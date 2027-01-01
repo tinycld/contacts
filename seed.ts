@@ -1,6 +1,7 @@
 import { defineSeed, type SeedContext } from '@ferrobase/client/seed'
 import {
     CONTACTS,
+    CROWDED,
     FAMILY_CONTACTS,
     LABEL_ASSIGNMENTS,
     LABELS,
@@ -24,8 +25,41 @@ export default defineSeed(async ctx => {
     if (other === null) return
     await putContacts(ctx, await putBook(ctx, OTHER, other.id), OTHER_CONTACTS)
     if (ctx.env === 'test-lists') await putListCases(ctx, owner, other.id)
-    if (ctx.env === 'test-contacts-pages') await putPagedContacts(ctx)
+    if (ctx.env === 'test-contacts-pages') {
+        await putPagedContacts(ctx)
+        await putCrowdedLabel(ctx)
+    }
 })
+
+// For `contacts-pages.spec.ts`: a label with more contacts than its view shows
+async function putCrowdedLabel(ctx: SeedContext) {
+    const { email, label, count } = CROWDED
+    const { id: user } = await ctx.users.create({
+        email,
+        password: 'TestUser1234!',
+        name: 'Crowded Person',
+        role: 'member',
+    })
+    const book = await putBook(ctx, email, user)
+    const labelId = ctx.id(`label:${label.name}`)
+    await ctx.put('core/labels', { id: labelId, ...label, scope: 'personal', user })
+    for (let number = 1; number <= count; number += 1) {
+        const id = ctx.id(`contact:crowd${number}`)
+        await ctx.put('contacts/contacts', {
+            id,
+            book,
+            first_name: `Crowd${String(number).padStart(3, '0')}`,
+            uid: `urn:uuid:00000000-0000-4000-a000-${String(number).padStart(12, '0')}`,
+        })
+        await ctx.put('core/label_assignments', {
+            id: ctx.id(`assignment:crowd${number}`),
+            label: labelId,
+            user,
+            collection: 'contacts/contacts',
+            record_id: id,
+        })
+    }
+}
 
 // For `contacts-pages.spec.ts`
 async function putPagedContacts(ctx: SeedContext) {

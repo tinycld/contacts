@@ -1,5 +1,6 @@
 import type { FlashListRef } from '@shopify/flash-list'
 import { useLabels } from '@tinycld/core/client/lib/labels/use-labels'
+import { log } from '@tinycld/core/client/lib/logger'
 import { usePkgAccess } from '@tinycld/core/client/lib/use-pkg-access'
 import { useRef } from 'react'
 import { type ListParams, openList } from '../lib/contacts-href'
@@ -44,7 +45,7 @@ export function useContactList(
     const books = useBooks()
     const counts = useContactCounts()
     const { labelMap, labelsForIds } = useLabels()
-    const { byContact } = useLabelAssignments()
+    const { byContact, notice: labelsNotice } = useLabelAssignments()
     const canWrite = usePkgAccess('contacts') === 'full'
     const sortKey = useContactsUIStore(s => `${s.sortField}:${s.sortDirection}`)
     const mutations = useContactMutations()
@@ -63,9 +64,8 @@ export function useContactList(
         showRow: index => {
             listRef.current
                 ?.scrollToIndex({ index, animated: false, viewPosition: 0.5 })
-                ?.catch(() => {
-                    // The list went away before it reached the row
-                })
+                // The list can go away before it reaches the row
+                ?.catch(error => log.warn('contacts.list', 'the list did not scroll', { error }))
         },
     })
 
@@ -85,6 +85,7 @@ export function useContactList(
         /** Only an empty list with nothing that narrows it offers a new contact. */
         isNewOffered: canWrite && !typed && !filter && !labelId,
         labelsOf: (id: string) => labelsForIds(byContact.get(id) ?? []),
+        labelsNotice,
         actions: {
             toggleFavorite: (contact: { id: string; favorite?: boolean | null }) =>
                 mutations.toggleFavorite.mutate({

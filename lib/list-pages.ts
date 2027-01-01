@@ -36,19 +36,41 @@ export function countOf(
         .reduce((sum, group) => sum + group.contacts, 0)
 }
 
+/** The list stops: it has as many rows as it can have, and the server has more. */
+export function isListFull({ hasNext, shown }: { hasNext: boolean; shown: number }) {
+    return hasNext && shown >= MOST_ROWS
+}
+
+/**
+ * The rows of a label that the view shows: those of the first `MOST_ROWS` assignments by id. The query reads one
+ * assignment more, which tells that the label has more. The rows come in the order of the names.
+ */
+export function cutLabel<Row extends { assignment: string }>(rows: Row[]) {
+    if (rows.length <= MOST_ROWS) return { rows, isCut: false }
+    const firstLeft = rows.map(row => row.assignment).sort()[MOST_ROWS] ?? ''
+    return { rows: rows.filter(row => row.assignment < firstLeft), isCut: true }
+}
+
+/** The server refuses a search whose words are in too many rows. The same text fails again. */
+export function isTooWide(error: { code?: string } | undefined, isSearch: boolean) {
+    return isSearch && error?.code === 'too_many_rows'
+}
+
 interface Cuts {
-    isSearchCut: boolean
-    isListFull: boolean
+    isSearchCut?: boolean
+    isListFull?: boolean
     /** One letter was typed, and the list is not all on the device. */
-    isLetterLeft: boolean
+    isLetterLeft?: boolean
+    isLabelCut?: boolean
 }
 
 /** What the list says about the contacts that it does not show. Null when there are none. */
-export function noticeOf({ isSearchCut, isListFull, isLetterLeft }: Cuts) {
+export function noticeOf({ isSearchCut, isListFull, isLetterLeft, isLabelCut }: Cuts) {
     if (isSearchCut) {
         return `Showing the first ${MOST_FOUND} results. Type more to narrow the search.`
     }
     if (isLetterLeft) return 'Type at least 2 characters to search.'
     const most = MOST_ROWS.toLocaleString('en-US')
+    if (isLabelCut) return `Showing the first ${most} contacts of this label.`
     return isListFull ? `Showing the first ${most} contacts. Search to find others.` : null
 }

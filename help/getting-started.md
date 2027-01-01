@@ -24,7 +24,7 @@ The same contacts are also available through CardDAV, so you can read and write 
 
 ## The contact list
 
-To sort the list on a desktop, click the **Name**, **Email**, or **Phone** column header. Click the same header again to reverse the order. At phone width, tap the sort button next to the search box, then choose a field in the **Sort by** menu: first name, last name, email, phone, or company. TinyCld keeps your sort choice for your next visit. When you search your contacts with 2 or more characters, the results show in order of best match, not in your sort order. A search of 1 character, and any search in **Deleted**, keeps your sort order.
+The list sorts by name. To reverse the order on a desktop, click the **Name** column header. At phone width, tap the sort button next to the search box, then choose **First name** or **Last name** in the **Sort by** menu. Choose the same item again to reverse the order. The list shows the first 950 contacts, also in the view of a label. To find another contact, use the search or a filter. TinyCld keeps your sort choice for your next visit. When you search your contacts with 2 or more characters, the results show in order of best match, not in your sort order. A search of 1 character, and any search in **Deleted**, keeps your sort order.
 
 In the phone app, pull the list down to load all data again. A web browser at phone width does not have this gesture.
 

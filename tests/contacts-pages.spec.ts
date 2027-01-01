@@ -8,7 +8,7 @@ import {
     TEST_COLLABORATOR_PASSWORD,
     test,
 } from '@tinycld/core/e2e-helpers'
-import { PAGED, pagedName } from '../shared/seed-data'
+import { CROWDED, PAGED, pagedName } from '../shared/seed-data'
 import { heading, row, rows, searchBox, sidebarItem } from './helpers'
 
 test.use({ seedEnv: 'test-contacts-pages' })
@@ -94,6 +94,96 @@ test('one letter does not narrow a list that is not all on the device', async ({
         page.getByText('Type at least 2 characters to search.', { exact: true })
     ).toBeVisible()
     await expect(heading(page, all)).toBeVisible()
+})
+
+/** The reads of label assignments that the page asks the server for, without the counts. */
+function assignmentReads(page: Page) {
+    const reads: (number | undefined)[] = []
+    page.on('websocket', socket => {
+        socket.on('framesent', ({ payload }) => {
+            const frame = JSON.parse(String(payload))
+            const isRead =
+                frame.t === 'sub' && String(frame.collection).endsWith('label_assignments')
+            if (isRead) reads.push(frame.limit)
+        })
+    })
+    return reads
+}
+
+test('a label with more contacts than its view shows says so', async ({ page }) => {
+    const reads = assignmentReads(page)
+    await loginAs(page, CROWDED.email, TEST_COLLABORATOR_PASSWORD)
+    await navigateToPackage(page, 'contacts')
+    await expect(heading(page, `Contacts (${CROWDED.count})`)).toBeVisible()
+    await clickSidebarItem(page, CROWDED.label.name)
+
+    const notice = page.getByText('Showing the first 950 contacts of this label.', { exact: true })
+    await expect(heading(page, `${CROWDED.label.name} (950)`)).toBeVisible()
+    await expect(notice).toBeVisible()
+    // The chips of the rows on screen
+    await expect(rows(page).first()).toContainText(CROWDED.label.name)
+    await expect(page.getByText('Your contacts did not load.')).toHaveCount(0)
+    await expect(page.getByText('Labels did not load.')).toHaveCount(0)
+    await expect(
+        page.getByText('Some contacts do not show all their labels.', { exact: true })
+    ).toBeVisible()
+
+    // A search with no match among the rows says also that rows are left out
+    await searchBox(page).fill('nobody')
+    await expect(page.getByText('No contacts match your search.')).toBeVisible()
+    await expect(notice).toBeVisible()
+
+    // No read takes all assignments
+    expect(reads.length).toBeGreaterThan(0)
+    for (const limit of reads) expect(limit).toBeLessThanOrEqual(951)
+})
+
+/** The subscriptions that the page holds now, and the reads of contacts that have no limit. */
+function subscriptions(page: Page) {
+    const open = new Set<string>()
+    const unbounded: string[] = []
+    page.on('websocket', socket => {
+        socket.on('framesent', ({ payload }) => {
+            const frame = JSON.parse(String(payload))
+            if (frame.t === 'unsub') open.delete(frame.id)
+            if (frame.t !== 'sub' && frame.t !== 'agg') return
+            open.add(frame.id)
+            const isContacts = frame.t === 'sub' && frame.collection === 'contacts/contacts'
+            if (isContacts && !frame.keys && frame.limit === undefined && !frame.until) {
+                unbounded.push(JSON.stringify(frame.where))
+            }
+        })
+    })
+    return { open, unbounded }
+}
+
+test('the list stops at 950 contacts and says so', async ({ page }) => {
+    const subs = subscriptions(page)
+    await loginAs(page, CROWDED.email, TEST_COLLABORATOR_PASSWORD)
+    await navigateToPackage(page, 'contacts')
+    const notice = page.getByText('Showing the first 950 contacts. Search to find others.', {
+        exact: true,
+    })
+    await expect(rows(page).first()).toBeVisible()
+    await rows(page).first().hover()
+    await expect(async () => {
+        await page.mouse.wheel(0, 8000)
+        await expect(notice).toBeVisible({ timeout: 250 })
+    }).toPass()
+    // The person has more assignments than the list reads
+    await expect(
+        page.getByText('Some contacts do not show all their labels.', { exact: true })
+    ).toBeVisible()
+    await wheelToEnd(page, 'Crowd950')
+    await expect(page.getByText('Labels did not load.')).toHaveCount(0)
+    // A connection holds at most 100
+    expect(subs.open.size).toBeLessThanOrEqual(100)
+
+    // Also the label view reads no contacts without a limit or a list of ids
+    await clickSidebarItem(page, CROWDED.label.name)
+    await expect(heading(page, `${CROWDED.label.name} (950)`)).toBeVisible()
+    expect(subs.unbounded).toEqual([])
+    expect(subs.open.size).toBeLessThanOrEqual(100)
 })
 
 test('j moves the list with the chosen row', async ({ page }) => {

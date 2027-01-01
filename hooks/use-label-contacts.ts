@@ -3,7 +3,7 @@ import { and, eq } from '@tanstack/db'
 import { log } from '@tinycld/core/client/lib/logger'
 import { useMyLiveQuery } from '@tinycld/core/client/lib/use-my-live-query'
 import coreSchema from '@tinycld/core/schema'
-import type { ContactScope } from '../lib/list-pages'
+import { type ContactScope, cutLabel, MOST_ROWS, noticeOf } from '../lib/list-pages'
 import { matchesSearch } from '../lib/match-search'
 import { reloadCrashed } from '../lib/reload-crashed'
 import schema from '../schema'
@@ -11,9 +11,10 @@ import { useContactsUIStore } from '../stores/contacts-ui-store'
 import type { ContactSource } from './use-contacts'
 
 /**
- * The contacts of a label. The query reads all assignments of the label and their contacts, so the list has all of them:
- * it has no pages, and it is filtered and searched on the device. The server refuses a label of more than 10,000
- * contacts, and the page then says that the contacts did not load.
+ * The contacts of a label, up to `MOST_ROWS` of them, filtered and searched on the device. It has no pages. The label is
+ * on the assignment, which the server cannot filter contacts by. So a `left` join from the contacts reads page after page
+ * of all contacts, and an ordered read stops at 1,000 rows: a limit of Ferrobase (ordered read, see the lane ledger).
+ * So the query reads the first assignments by id, and one more. The order by name is only among these rows.
  */
 export function useLabelContacts(
     { view, isFavorite, bookId }: ContactScope,
@@ -27,22 +28,28 @@ export function useLabelContacts(
     const result = useMyLiveQuery(
         (q, { userId }) =>
             q
-                // A `left` join from the assignments reads only their contacts. A join from the contacts reads each
-                // contact of the user until it has a page
-                .from({ row: assignments })
+                .from({
+                    row: q
+                        .from({ assignment: assignments })
+                        .where(({ assignment }) =>
+                            and(
+                                eq(assignment.user, userId),
+                                eq(assignment.collection, 'contacts/contacts'),
+                                eq(assignment.label, labelId)
+                            )
+                        )
+                        // The id has no ties, so the server reads only these rows
+                        .orderBy(({ assignment }) => assignment.id)
+                        .limit(MOST_ROWS + 1),
+                })
+                // A `left` join from the assignments reads only their contacts, by id
                 .leftJoin({ contact: contacts }, ({ row, contact }) =>
                     eq(contact.id, row.record_id)
                 )
-                .where(({ row }) =>
-                    and(
-                        eq(row.user, userId),
-                        eq(row.collection, 'contacts/contacts'),
-                        eq(row.label, labelId)
-                    )
-                )
                 .orderBy(({ contact }) => contact[sortField], sortDirection)
                 .orderBy(({ contact }) => contact.id)
-                .select(({ contact }) => ({
+                .select(({ row, contact }) => ({
+                    assignment: row.id,
                     id: contact.id,
                     book: contact.book,
                     kind: contact.kind,
@@ -59,7 +66,8 @@ export function useLabelContacts(
     )
     const { data, isLoading, isLoadingError, isCrashed, collection } = result
 
-    const rows = (data ?? []).flatMap(contact => {
+    const label = cutLabel(data ?? [])
+    const rows = label.rows.flatMap(contact => {
         const { id, book, kind, deleted_at } = contact
         // An assignment of a contact that is gone has no contact
         if (id === undefined || kind !== 'individual') return []
@@ -86,7 +94,8 @@ export function useLabelContacts(
             retry().catch(error => log.error('contacts.label', error))
         },
         count: rows.length,
-        notice: null,
+        notice: noticeOf({ isLabelCut: label.isCut }),
+        isTooWide: false,
         hasMore: false,
         isLoadingMore: false,
         isNextFailed: false,

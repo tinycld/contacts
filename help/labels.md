@@ -31,6 +31,8 @@ Each label is a clickable row under **Labels** in the sidebar. Clicking shows on
 
 The breadcrumb at the top of the list shows the active label name, so you know which view you're in.
 
+The view of a label shows at most 950 contacts, and says so when the label has more. When you have more than 950 label assignments on contacts, some rows of the list do not show all their labels. The list says so.
+
 ## Cross-package labels
 
 If you also have Mail installed, applying the "Clients" label to a contact and to a mail thread groups them together conceptually but **doesn't** create a link between them. Each record has its own assignment row. Label filters in Mail don't show contacts, and vice versa.

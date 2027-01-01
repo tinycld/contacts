@@ -48,6 +48,14 @@ test('clearing the search field restores the full contact list', async ({ page }
     await expect(row(page, 'Alice Johnson').first()).toBeVisible()
 })
 
+test('one letter finds a word of a job title or of a note', async ({ page }) => {
+    await openContacts(page)
+    // Only the job title (UX) and the note (user) of Isabelle have a word with this start
+    await searchBox(page).fill('u')
+    await expect(row(page, 'Quinn Rivera')).toBeVisible()
+    await expect(row(page, 'Isabelle Nguyen')).toBeVisible()
+})
+
 test('finds a contact by a partial email address that skips a token', async ({ page }) => {
     await openContacts(page)
     await searchBox(page).fill('carol@example.com')

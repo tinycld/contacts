@@ -11,14 +11,13 @@ import { PlainInput } from '@tinycld/core/client/ui/PlainInput'
 import { ArrowUpDown, PanelLeft } from 'lucide-react-native'
 import { Pressable, View } from 'react-native'
 import type { ContactList } from '../hooks/use-contact-list'
-import { type SortField, useContactsUIStore } from '../stores/contacts-ui-store'
+import type { SortField } from '../lib/sort'
+import { useContactsUIStore } from '../stores/contacts-ui-store'
 
+// `lib/sort.ts` says why only the names sort
 const SORT_OPTIONS: readonly { field: SortField; label: string }[] = [
     { field: 'first_name', label: 'First name' },
     { field: 'last_name', label: 'Last name' },
-    { field: 'email', label: 'Email' },
-    { field: 'phone', label: 'Phone' },
-    { field: 'company', label: 'Company' },
 ]
 
 // `PlainInput` sets its least height in a style, which wins over a class

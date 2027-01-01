@@ -1,7 +1,5 @@
 import { asyncStorage, create, persist } from '@tinycld/core/client/lib/store'
-
-export type SortField = 'first_name' | 'last_name' | 'email' | 'phone' | 'company'
-export type SortDirection = 'asc' | 'desc'
+import { DEFAULT_SORT, type SortDirection, type SortField, savedSortOf } from '../lib/sort'
 
 interface Focus {
     /** The list that the row is in. Another list starts with no focused row. */
@@ -24,8 +22,7 @@ export const useContactsUIStore = create<ContactsUIState>()(
         set => ({
             focus: null,
             setFocus: focus => set({ focus }),
-            sortField: 'first_name',
-            sortDirection: 'asc',
+            ...DEFAULT_SORT,
             toggleSort: field =>
                 set(state =>
                     state.sortField === field
@@ -40,6 +37,7 @@ export const useContactsUIStore = create<ContactsUIState>()(
                 sortField: state.sortField,
                 sortDirection: state.sortDirection,
             }),
+            merge: (saved, state) => ({ ...state, ...savedSortOf(saved) }),
         }
     )
 )

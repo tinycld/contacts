@@ -8,16 +8,18 @@ import { Button, ButtonText } from '@tinycld/core/client/ui/button'
 import { Text, View } from 'react-native'
 import type { ContactList } from '../hooks/use-contact-list'
 import { openNewContact } from '../lib/contacts-href'
-import { type SortField, useContactsUIStore } from '../stores/contacts-ui-store'
+import type { SortField } from '../lib/sort'
+import { useContactsUIStore } from '../stores/contacts-ui-store'
 import { ContactRow } from './ContactRow'
 
-const COLUMNS: { label: string; flex: number; sortField: SortField }[] = [
+const COLUMNS: { label: string; flex: number; sortField?: SortField }[] = [
     { label: 'Name', flex: 2, sortField: 'first_name' },
-    { label: 'Email', flex: 2, sortField: 'email' },
-    { label: 'Phone', flex: 1, sortField: 'phone' },
+    { label: 'Email', flex: 2 },
+    { label: 'Phone', flex: 1 },
 ]
 
 export function ContactListBody({ list }: { list: ContactList }) {
+    if (list.isTooWide) return <EmptyState message="Type more to narrow the search." />
     if (list.isError) {
         return (
             <EmptyState
@@ -31,11 +33,18 @@ export function ContactListBody({ list }: { list: ContactList }) {
         const action = list.isNewOffered
             ? { label: '+ Add contact', onPress: openNewContact }
             : undefined
-        return <EmptyState message={list.emptyText} action={action} />
+        // A list that is cut says so also when no row of it is shown
+        return (
+            <View className="min-h-0 flex-1">
+                <Notice text={list.notice} />
+                <EmptyState message={list.emptyText} action={action} />
+            </View>
+        )
     }
     return (
         <View className="min-h-0 flex-1">
             <Notice text={list.notice} />
+            <Notice text={list.labelsNotice} />
             <TableHead />
             <Rows list={list} />
         </View>

@@ -3,8 +3,8 @@ import { and, eq, type FilterExpr, isNull, not } from '@ferrobase/client/schema'
 import { createCollection } from '@tanstack/react-db'
 import type { Db } from '@tinycld/core/client/lib/data'
 import { type ContactScope, MOST_FOUND } from '../lib/list-pages'
+import type { SortDirection, SortField } from '../lib/sort'
 import schema from '../schema'
-import type { SortDirection, SortField } from '../stores/contacts-ui-store'
 
 /** One character is not sent to the server: it finds nothing there. */
 export const isServerSearch = (typed: string) => typed.trim().length >= 2

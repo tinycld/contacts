@@ -50,6 +50,13 @@ test('the sidebar opens a label from the drawer', async ({ page }) => {
     await expect(row(page, 'Frank Lee')).toHaveCount(0)
 })
 
+test('the list sorts only by a name', async ({ page }) => {
+    await openContacts(page)
+    await page.getByRole('button', { name: 'Sort contacts', exact: true }).click()
+    const items = page.getByRole('menuitemcheckbox')
+    await expect(items).toHaveText(['First name ↑', 'Last name'])
+})
+
 test('the list is large enough for a finger', async ({ page }) => {
     await openContacts(page)
     const alice = rows(page).first()

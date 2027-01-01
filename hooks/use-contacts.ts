@@ -5,7 +5,14 @@ import { useDb } from '@tinycld/core/client/lib/data-context'
 import { log } from '@tinycld/core/client/lib/logger'
 import { useDebouncedValue } from '@tinycld/core/client/lib/use-debounced-value'
 import { useMemo, useState } from 'react'
-import { type ContactScope, MOST_FOUND, MOST_ROWS, noticeOf, PAGE_SIZE } from '../lib/list-pages'
+import {
+    type ContactScope,
+    isListFull,
+    isTooWide,
+    MOST_FOUND,
+    noticeOf,
+    PAGE_SIZE,
+} from '../lib/list-pages'
 import { matchesSearch } from '../lib/match-search'
 import { reloadCrashed } from '../lib/reload-crashed'
 import { searchTextOf } from '../lib/search-text'
@@ -58,13 +65,15 @@ export function useContactPages({ view, isFavorite, bookId }: ContactScope, type
                 query
                     .orderBy(({ contact }) => contact[sortField], sortDirection)
                     .orderBy(({ contact }) => contact.id)
-                    // Not the notes: a row does not show them
+                    // A row does not show the job title and the notes, but one letter searches them
                     .select(({ contact }) => ({
                         id: contact.id,
                         full_name: contact.full_name,
                         email: contact.email,
                         phone: contact.phone,
                         company: contact.company,
+                        job_title: contact.job_title,
+                        notes: contact.notes,
                         favorite: contact.favorite,
                         deleted_at: contact.deleted_at,
                     }))
@@ -107,7 +116,7 @@ export function useContactPages({ view, isFavorite, bookId }: ContactScope, type
     const listed = isSearch ? (found?.rows ?? []) : pages.data
     const rows = rowsOf(listed, { hasNoWord, letter: isLetter && isAllHere ? typed : null })
     const hasNext = !isSearch && pages.hasNextPage
-    const isListFull = hasNext && listed.length >= MOST_ROWS
+    const isFull = isListFull({ hasNext, shown: listed.length })
     const isNarrowed = isSearch || (isLetter && isAllHere)
 
     return {
@@ -123,10 +132,11 @@ export function useContactPages({ view, isFavorite, bookId }: ContactScope, type
         count: isNarrowed ? rows.length : null,
         notice: noticeOf({
             isSearchCut: isSearch && Boolean(found?.isCut),
-            isListFull,
+            isListFull: isFull,
             isLetterLeft: isLetter && !isAllHere && !pages.isLoading,
         }),
-        hasMore: hasNext && !isListFull,
+        isTooWide: isTooWide(source.health.error ?? undefined, text !== ''),
+        hasMore: hasNext && !isFull,
         isLoadingMore: pages.isFetchingNextPage,
         isNextFailed,
         loadMore: () => {
