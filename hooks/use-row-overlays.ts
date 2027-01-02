@@ -1,7 +1,7 @@
 import { useBreakpoint } from '@tinycld/core/client/components/workspace/use-breakpoint'
 import { useTouchTarget } from '@tinycld/core/client/lib/use-touch-target'
 import { type RefObject, useMemo, useState } from 'react'
-import { Platform, type ViewInstance } from 'react-native'
+import type { ViewInstance } from 'react-native'
 import type { RowActions } from '../components/row-controls'
 import type { ContactList } from './use-contact-list'
 
@@ -65,19 +65,7 @@ export function useRowOverlays({ rows, actions: listActions, canWrite }: Contact
         confirm: { target: confirm, contact: confirmContact, onClose: () => setConfirm(closed) },
         // A popover stays where it opened, beside another row after a scroll. A phone has a sheet with the name
         onListScroll: () => {
-            if (isPhone || !menu?.isOpen) return
-            focusInPlace(menu.anchor)
-            setMenu(closed)
+            if (!isPhone) setMenu(closed)
         },
     }
-}
-
-/**
- * Gives the focus back to the button of a menu that a scroll closes. The popover would do it with a scroll to the
- * button, which takes the list back from where the person scrolled it. With the focus there already, it does not.
- */
-function focusInPlace(anchor: MenuTarget['anchor']) {
-    if (Platform.OS !== 'web') return
-    const button = anchor.current as unknown as HTMLElement | null
-    button?.focus({ preventScroll: true })
 }
