@@ -2,6 +2,7 @@ import {
     clickSidebarItem,
     expect,
     navigateToPackage,
+    PHONE,
     signInAsCollaborator,
     test,
 } from '@tinycld/core/e2e-helpers'
@@ -183,4 +184,56 @@ test('c opens the page of a new contact', async ({ page }) => {
     await page.keyboard.press('c')
     // the address is the subject: the page of a new contact comes later
     await expect(page).toHaveURL(new RegExp(`${home}/new$`))
+})
+
+// Only a narrow window or a finger has the ⋯ button of a row
+test('a menu that a wider window takes away does not open again', async ({ page }) => {
+    await openContacts(page)
+    const wide = page.viewportSize() ?? { width: 1280, height: 720 }
+    const more = rows(page).first().getByRole('button', { name: 'More actions' })
+    const edit = page.getByRole('menuitem', { name: 'Edit' })
+    await page.setViewportSize(PHONE)
+    await more.click()
+    await expect(edit).toBeVisible()
+
+    await page.setViewportSize(wide)
+    await expect(more).toHaveCount(0)
+    await expect(edit).toHaveCount(0)
+    await page.setViewportSize(PHONE)
+    await expect(more).toBeVisible()
+    await expect(edit).toHaveCount(0)
+})
+
+// A finger in a wide window: the menu is beside its row, and the button of the row stays free
+test.describe('with a finger in a wide window', () => {
+    test.use({ hasTouch: true, viewport: { width: 1280, height: 600 } })
+
+    const edit = (page: Parameters<typeof openContacts>[0]) =>
+        page.getByRole('menuitem', { name: 'Edit' })
+
+    test('a second press on ⋯ closes the menu of the row', async ({ page }) => {
+        await openContacts(page)
+        const more = rows(page).first().getByRole('button', { name: 'More actions' })
+        await more.click()
+        await expect(edit(page)).toBeVisible()
+        await more.click()
+        await expect(edit(page)).toHaveCount(0)
+        await more.click()
+        await expect(edit(page)).toBeVisible()
+    })
+
+    test('a scroll of the list closes the menu of a row', async ({ page }) => {
+        await openContacts(page)
+        const alice = rows(page).first()
+        await alice.getByRole('button', { name: 'More actions' }).click()
+        await expect(edit(page)).toBeVisible()
+        // The menu does not take its row with it
+        await rows(page).nth(5).hover()
+        await page.mouse.wheel(0, 300)
+        await expect(edit(page)).toHaveCount(0)
+        // The popover gives the focus back in a frame that it asks for at its close, so this frame is later
+        await page.evaluate(() => new Promise(requestAnimationFrame))
+        // A focus on the button of the first row would take the list back to it
+        await expect(alice).not.toBeInViewport()
+    })
 })

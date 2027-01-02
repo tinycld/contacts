@@ -53,7 +53,8 @@ The app keeps your choice.
 
 The list loads more contacts when you scroll. One list can show tens of
 thousands of contacts, at most about 90,000. To find other contacts, use the
-[search](help://contacts:search) or a filter.
+[search](help://contacts:search) or a filter. If the connection is lost while
+more contacts load, the end of the list says that it waits for the server.
 
 With more than 10,000 contacts, a part of the list that did not load does not
 load with **Try again**. A change of view, for example to **Favorites** and back,

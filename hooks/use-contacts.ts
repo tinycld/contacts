@@ -4,6 +4,7 @@ import { useLiveInfiniteQuery } from '@tanstack/react-db'
 import { useDb } from '@tinycld/core/client/lib/data-context'
 import { log } from '@tinycld/core/client/lib/logger'
 import { useDebouncedValue } from '@tinycld/core/client/lib/use-debounced-value'
+import { useNextPageWait } from '@tinycld/core/client/lib/use-next-page-wait'
 import { useMemo, useState } from 'react'
 import {
     type ContactScope,
@@ -111,6 +112,7 @@ export function useContactPages({ view, isFavorite, bookId }: ContactScope, type
 
     const [asked, setAsked] = useState({ list: pages.collection, pages: 1 })
     const isNextFailed = isPageFailed(asked, pages)
+    const nextPageWait = useNextPageWait(pages.isFetchingNextPage)
 
     // A text of signs alone has no word, so it finds nothing
     const hasNoWord = isSearch && searchTextOf(typed) === ''
@@ -143,6 +145,8 @@ export function useContactPages({ view, isFavorite, bookId }: ContactScope, type
         hasMore: !isSearch && pages.hasNextPage,
         isLoadingMore: pages.isFetchingNextPage,
         isNextFailed,
+        /** The text for the end of the list while its next page waits for the server, else null. */
+        nextPageWait,
         loadMore: () => {
             setAsked({ list: pages.collection, pages: pages.pages.length + 1 })
             void pages.fetchNextPage()

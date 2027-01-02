@@ -5,6 +5,8 @@ import {
     CROWDED,
     crowdName,
     FAMILY_CONTACTS,
+    GONE,
+    goneName,
     LABEL_ASSIGNMENTS,
     LABELS,
     MANY,
@@ -35,6 +37,7 @@ export default defineSeed(async ctx => {
     if (ctx.env === 'test-contacts-bigbook') await putBigBook(ctx, owner)
     if (ctx.env === 'test-contacts-pages') await putPagedContacts(ctx)
     if (ctx.env === 'test-contacts-crowd') await putCrowdedLabel(ctx)
+    if (ctx.env === 'test-contacts-deleted') await putGoneContacts(ctx, owner)
 })
 
 // A transaction has 1 s of CPU, and its hooks have limits of their own
@@ -82,6 +85,26 @@ async function putBigBook(ctx: SeedContext, owner: string) {
             }
         })
     }
+}
+
+// For `contacts-delete.spec.ts`: a long Deleted
+async function putGoneContacts(ctx: SeedContext, owner: string) {
+    const contacts: SeedContact[] = Array.from({ length: GONE.count }, (_, index) => {
+        const number = index + 1
+        return {
+            first_name: goneName(number),
+            last_name: '',
+            email: `gone${number}@example.com`,
+            phone: '',
+            company: '',
+            job_title: '',
+            notes: '',
+            favorite: false,
+            uid: `urn:uuid:00000000-0000-4000-e000-${String(number).padStart(12, '0')}`,
+            deleted: { day: { days: -1 }, time: '+10h' },
+        }
+    })
+    await putContacts(ctx, await putBook(ctx, OWNER, owner), contacts)
 }
 
 // For `contacts-names.spec.ts`: a contact as a phone makes it, with only a full name. The server keeps that name only

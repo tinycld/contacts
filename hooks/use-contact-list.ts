@@ -1,8 +1,8 @@
 import type { FlashListRef } from '@shopify/flash-list'
-import { useLabels } from '@tinycld/core/client/lib/labels/use-labels'
+import { type Label, useLabels } from '@tinycld/core/client/lib/labels/use-labels'
 import { log } from '@tinycld/core/client/lib/logger'
 import { usePkgAccess } from '@tinycld/core/client/lib/use-pkg-access'
-import { useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { type ListParams, openList } from '../lib/contacts-href'
 import { type ContactScope, countOf, PAGE_SIZE } from '../lib/list-pages'
 import { useContactsUIStore } from '../stores/contacts-ui-store'
@@ -19,6 +19,8 @@ const EMPTY_TEXT = {
     favorites: 'No favorite contacts.',
     search: 'No contacts match your search.',
 } as const
+
+const NO_CHIPS: Label[] = []
 
 /** What the address narrows the list to, without the label. */
 export function scopeOf({ filter, book }: ListParams): ContactScope {
@@ -55,6 +57,12 @@ export function useContactList(
     const canWrite = usePkgAccess('contacts') === 'full'
     const sortKey = useContactsUIStore(s => `${s.sortField}:${s.sortDirection}`)
     const mutations = useContactMutations()
+    // A row draws again only when its chips or its actions change, so they stay the same objects between renders
+    const chips = useMemo(
+        () => new Map([...byContact].map(([id, ids]) => [id, labelsForIds(ids)])),
+        [byContact, labelsForIds]
+    )
+    const actions = useRowWrites(mutations)
     const listRef = useRef<FlashListRef<Contact>>(null)
 
     const label = labelId ? labelMap.get(labelId) : undefined
@@ -90,20 +98,11 @@ export function useContactList(
         emptyText: emptyTextOf({ typed, filter, labelName: label?.name }),
         /** Only an empty list with nothing that narrows it offers a new contact. */
         isNewOffered: canWrite && !typed && !filter && !labelId,
-        labelsOf: (id: string) => labelsForIds(byContact.get(id) ?? []),
+        labelsOf: (id: string) => chips.get(id) ?? NO_CHIPS,
         labelsNotice,
         /** The list shows the row `index` as its first one. */
         showFrom: (index: number) => setShownPage(Math.floor(index / PAGE_SIZE)),
-        actions: {
-            toggleFavorite: (contact: { id: string; favorite?: boolean | null }) =>
-                mutations.toggleFavorite.mutate({
-                    id: contact.id,
-                    favorite: Boolean(contact.favorite),
-                }),
-            softDelete: (id: string) => mutations.softDelete.mutate(id),
-            restore: (id: string) => mutations.restore.mutate(id),
-            permanentDelete: (id: string) => mutations.permanentDelete.mutate(id),
-        },
+        actions,
         /** The shown book, when the user can delete it. */
         deletableBook: canWrite && book && !book.default_for ? book : null,
         deleteBook: (id: string) => {
@@ -112,6 +111,24 @@ export function useContactList(
             mutations.deleteBook.mutate(id)
         },
     }
+}
+
+/** The writes of one contact. The same object in each render: each `mutate` of TanStack Query stays the same. */
+function useRowWrites(mutations: ReturnType<typeof useContactMutations>) {
+    const { mutate: toggle } = mutations.toggleFavorite
+    const { mutate: softDelete } = mutations.softDelete
+    const { mutate: restore } = mutations.restore
+    const { mutate: permanentDelete } = mutations.permanentDelete
+    return useMemo(
+        () => ({
+            toggleFavorite: (contact: { id: string; favorite?: boolean | null }) =>
+                toggle({ id: contact.id, favorite: Boolean(contact.favorite) }),
+            softDelete: (id: string) => softDelete(id),
+            restore: (id: string) => restore(id),
+            permanentDelete: (id: string) => permanentDelete(id),
+        }),
+        [toggle, softDelete, restore, permanentDelete]
+    )
 }
 
 export type ContactList = ReturnType<typeof useContactList>

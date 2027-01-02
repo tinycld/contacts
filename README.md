@@ -91,7 +91,7 @@ A personal rule sees only the contacts of its user. A rule of the organization s
 | The number beside a label also counts contacts in Deleted | G197 |
 | When the app removes a value, CardDAV removes only the first line of that property from a stored card | G192 |
 
-A search shows at most 200 results. The G numbers are rows of `FERROBASE-GAPS.md` of core.
+A search shows at most 200 results. Each G number is a file of core in `docs/v1/gaps/`, for example `docs/v1/gaps/G233.md`.
 
 ## Tests
 
