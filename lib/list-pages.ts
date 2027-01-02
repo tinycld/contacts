@@ -1,5 +1,9 @@
 // The sizes of the list and of the search, and the numbers that go with them.
 
+/**
+ * The contacts of one page of the list. Not above 200: the chips of a page read the assignments by the ids of its
+ * contacts in two groups of at most 100 ids (`labelsOfPage`), and Ferrobase refuses a larger group on a plain field.
+ */
 export const PAGE_SIZE = 190
 
 /**
