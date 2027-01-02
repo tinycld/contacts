@@ -254,12 +254,24 @@ async function putBook(ctx: SeedContext, email: string, owner: string) {
     }
 }
 
+// An id of the seed is one for each environment, and a UID is one for all. So after a run of another environment, the
+// book has the contact with its old id. A run keeps the rows of another environment, and the server takes a UID one time
+// in the live rows of a book, so the old row goes first. These UIDs are of the seed only
+async function freeUid(ctx: SeedContext, book: string, uid: string, id: string) {
+    const old = await ctx.db.find('contacts/contacts', {
+        where: { book: { _eq: book }, uid: { _eq: uid }, id: { _neq: id } },
+        fields: ['id'],
+    })
+    for (const row of old) await ctx.db.delete('contacts/contacts', row.id)
+}
+
 /** Gives the ids by first name. */
 async function putContacts(ctx: SeedContext, book: string, contacts: readonly SeedContact[]) {
     const ids = new Map<string, string>()
     for (const { deleted, ...values } of contacts) {
         const id = ctx.id(`contact:${values.email}`)
         const deletedAt = deleted ? ctx.clock.at(deleted.time, ctx.clock.dayAt(deleted.day)) : null
+        await freeUid(ctx, book, values.uid, id)
         await ctx.put('contacts/contacts', { id, book, ...values, deleted_at: deletedAt })
         ids.set(values.first_name, id)
     }
