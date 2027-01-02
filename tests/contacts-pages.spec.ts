@@ -1,6 +1,5 @@
 // A list with more contacts than one page. The seed makes a user of its own for it: the web app makes no 220 contacts
 // in a reasonable time
-import type { WebSocketRoute } from '@playwright/test'
 import {
     clickSidebarItem,
     expect,
@@ -8,6 +7,7 @@ import {
     loginAs,
     navigateToPackage,
     PHONE,
+    serverSwitch,
     TEST_COLLABORATOR_PASSWORD,
     test,
 } from '@tinycld/core/e2e-helpers'
@@ -331,31 +331,6 @@ test('a next page that the server refuses says so, and the rows stay', async ({ 
     await wheelToRow(page, last)
 })
 
-/** Takes the server away from the page and gives it back: its connection, new ones, and each request. */
-async function serverSwitch(page: Page) {
-    const sockets = new Set<WebSocketRoute>()
-    let isAway = false
-    await page.routeWebSocket('**/ws', socket => {
-        if (isAway) {
-            void socket.close()
-            return
-        }
-        socket.connectToServer()
-        sockets.add(socket)
-    })
-    await page.route('**/*', route => (isAway ? route.abort() : route.continue()))
-    return {
-        async takeAway() {
-            isAway = true
-            await Promise.all([...sockets].map(socket => socket.close()))
-            sockets.clear()
-        },
-        giveBack() {
-            isAway = false
-        },
-    }
-}
-
 // No error comes for a next page that is asked while the server is away, so the end of the list says that it waits
 test('the end of the list says that a next page waits for the server', async ({ page }) => {
     const server = await serverSwitch(page)
@@ -363,7 +338,7 @@ test('the end of the list says that a next page waits for the server', async ({ 
     await page.clock.install()
     await openPaged(page)
     await expect(heading(page, all)).toBeVisible()
-    await server.takeAway()
+    await server.start()
 
     const waiting = page.getByText('Waiting for the server. The next items come when it is back.', {
         exact: true,
@@ -378,7 +353,7 @@ test('the end of the list says that a next page waits for the server', async ({ 
     await expect(page.getByText('Try again', { exact: true })).toHaveCount(0)
     await expect(row(page, last)).toHaveCount(0)
 
-    server.giveBack()
+    await server.stop()
     await expect(async () => {
         await page.clock.fastForward(30_000)
         await expect(waiting).toHaveCount(0, { timeout: 500 })
